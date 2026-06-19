@@ -1,0 +1,319 @@
+"""Ira CLI entrypoint (Typer)."""
+from __future__ import annotations
+
+from typing import Optional
+
+import typer
+
+from ..core import db
+from . import ui
+
+app = typer.Typer(
+    name="ira",
+    help="Ira — offline voice + text personal assistant (mood + work brain).",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+
+@app.command()
+def init() -> None:
+    """Create the local database + schema. Idempotent."""
+    db.init_db()
+    st = db.db_status()
+    ui.info(f"db ready → {st['db_path']}")
+    ui.info(f"tables: {', '.join(st['tables'])}")
+
+
+@app.command()
+def health() -> None:
+    """Show local DB + sqlite-vec status (P0 verification)."""
+    db.init_db()
+    st = db.db_status()
+    ui.banner()
+    ui.console.print(f"[muted]db:[/] {st['db_path']}")
+    ui.console.print(f"[muted]schema:[/] v{st['schema_version']}")
+    ui.console.print(f"[muted]sqlite-vec:[/] {st['sqlite_vec']}")
+    ui.console.print(f"[muted]tables:[/] {', '.join(st['tables'])}")
+
+
+@app.command()
+def chat(fast: bool = typer.Option(False, help="Use the fast 3B model.")) -> None:
+    """Talk to Ira (text). Stores entries + mood, grounds in memory."""
+    from ..core import assistant, llm
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/] `ollama serve` start kar.")
+        raise typer.Exit(1)
+
+    ui.banner()
+    ui.info("type 'exit' ya Ctrl-C to chhodne ke liye.\n")
+    history: list[dict[str, str]] = []
+    while True:
+        try:
+            text = ui.you_prompt().strip()
+        except (EOFError, KeyboardInterrupt):
+            ui.console.print("\n[muted]phir milte hai.[/]")
+            break
+        if not text:
+            continue
+        if text.lower() in {"exit", "quit", "bye"}:
+            ui.console.print("[muted]phir milte hai.[/]")
+            break
+        reply = ui.stream_ira(assistant.respond(history, text, fast=fast))
+        history.append({"role": "user", "content": text})
+        history.append({"role": "assistant", "content": reply})
+
+
+@app.command()
+def journal(text: Optional[str] = typer.Argument(None, help="Journal text.")) -> None:
+    """Write a freeform journal entry; Ira reflects + tracks mood."""
+    from ..core import journal as journal_mod
+    from ..core import llm
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/] `ollama serve` start kar.")
+        raise typer.Exit(1)
+    if not text:
+        text = ui.console.input("[you]journal › [/]").strip()
+    if not text:
+        raise typer.Exit()
+    _id, m, reflection = journal_mod.write(text)
+    ui.mood_line(m)
+    ui.ira_say(reflection)
+
+
+@app.command()
+def mood(days: int = typer.Option(7, help="Trend window in days.")) -> None:
+    """Show mood + energy trend."""
+    from ..core import mood as mood_mod
+
+    db.init_db()
+    data = mood_mod.trends(days=days)
+    if not data:
+        ui.info("abhi koi mood data nahi. `ira journal` ya `ira chat` se shuru kar.")
+        raise typer.Exit()
+    cur = mood_mod.latest()
+    if cur:
+        ui.mood_line(cur)
+    try:
+        import plotext as plt
+
+        plt.clear_figure()
+        plt.plot([d["avg_score"] for d in data], marker="braille", label="mood")
+        plt.plot([d["avg_energy"] for d in data], marker="braille", label="energy")
+        plt.xticks(range(len(data)), [d["day"][5:] for d in data])
+        plt.ylim(0, 10)
+        plt.title(f"last {days} days")
+        plt.theme("clear")
+        plt.plotsize(60, 18)
+        plt.show()
+    except Exception:
+        for d in data:
+            ui.console.print(
+                f"[muted]{d['day']}[/]  mood {d['avg_score']}  energy {d['avg_energy']}"
+            )
+
+
+project_app = typer.Typer(help="Manage dev projects (git-aware work hub).", no_args_is_help=True)
+task_app = typer.Typer(help="Tasks per project.", no_args_is_help=True)
+app.add_typer(project_app, name="project")
+app.add_typer(task_app, name="task")
+
+
+@project_app.command("add")
+def project_add(
+    name: str,
+    path: Optional[str] = typer.Argument(None, help="Local repo path."),
+    notes: str = typer.Option("", help="Short notes."),
+) -> None:
+    """Register/update a project."""
+    from ..core import projects
+
+    db.init_db()
+    projects.add(name, path, notes)
+    gi = projects.git_info(path) if path else None
+    ui.info(f"project '{name}' saved.")
+    if gi:
+        ui.console.print(
+            f"[muted]git:[/] {gi['branch']} [muted]·[/] {gi['last_commit']}"
+            + ("  [warn](uncommitted changes)[/]" if gi["dirty"] else "")
+        )
+
+
+@project_app.command("list")
+def project_list() -> None:
+    """List projects with git status."""
+    from rich.table import Table
+
+    from ..core import projects
+
+    db.init_db()
+    rows = projects.list_all()
+    if not rows:
+        ui.info("koi project nahi. `ira project add <name> <path>`.")
+        raise typer.Exit()
+    t = Table(border_style="panel.border", header_style="accent")
+    t.add_column("project"); t.add_column("branch"); t.add_column("last commit"); t.add_column("")
+    for p in rows:
+        gi = p.get("git")
+        t.add_row(
+            p["name"],
+            gi["branch"] if gi else "[muted]—[/]",
+            (gi["last_commit"][:48] if gi else "[muted]not a repo[/]"),
+            "[warn]●[/]" if gi and gi["dirty"] else "",
+        )
+    ui.console.print(t)
+
+
+@project_app.command("log")
+def project_log(name: str, summary: str) -> None:
+    """Log work done on a project (captures git commit)."""
+    from ..core import projects
+
+    db.init_db()
+    try:
+        projects.log_work(name, summary)
+        ui.info(f"logged → {name}")
+    except ValueError as e:
+        ui.console.print(f"[bad]{e}[/]")
+        raise typer.Exit(1)
+
+
+@task_app.command("add")
+def task_add(
+    title: str,
+    project: Optional[str] = typer.Option(None, "--project", "-p"),
+    priority: str = typer.Option("med", "--priority", help="low|med|high"),
+    due: Optional[str] = typer.Option(None),
+) -> None:
+    """Add a task (captures current mood)."""
+    from ..core import tasks
+
+    db.init_db()
+    tid = tasks.add(title, project, priority, due)
+    ui.info(f"task #{tid} added ({priority}).")
+
+
+@task_app.command("list")
+def task_list(project: Optional[str] = typer.Option(None, "--project", "-p")) -> None:
+    """List open tasks."""
+    from ..core import tasks
+
+    db.init_db()
+    rows = tasks.list_open(project)
+    if not rows:
+        ui.info("koi open task nahi. 🎉")
+        raise typer.Exit()
+    for r in rows:
+        pr = {"high": "bad", "med": "warn", "low": "muted"}[r["priority"]]
+        proj = f" [muted]· {r['project']}[/]" if r.get("project") else ""
+        ui.console.print(f"[muted]#{r['id']}[/] [{pr}]{r['priority']:>4}[/]  {r['title']}{proj}")
+
+
+@task_app.command("done")
+def task_done(task_id: int) -> None:
+    """Mark a task done."""
+    from ..core import tasks
+
+    db.init_db()
+    ui.info("done ✓" if tasks.done(task_id) else f"task #{task_id} nahi mila.")
+
+
+@app.command()
+def voice(wake: bool = typer.Option(False, "--wake", help="Gate on wake word 'Ira'.")) -> None:
+    """Talk to Ira by voice (push-to-talk). Needs `pip install -e '.[voice]'`."""
+    from ..core import llm
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    try:
+        from ..voice import loop
+    except Exception as e:  # missing voice deps
+        ui.console.print(f"[bad]voice deps missing:[/] {e}")
+        ui.info("install: pip install -e '.[voice]'  (denoise/wake: '.[voice-pro]')")
+        raise typer.Exit(1)
+    loop.run(wake=wake)
+
+
+@app.command("voice-setup")
+def voice_setup() -> None:
+    """Download Piper TTS voices (one-time, online) + show voice stack status."""
+    import urllib.request
+
+    from ..core.config import settings
+    from ..voice import tts
+
+    base = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
+    voices = {
+        settings.voice.tts_voice_en: f"{base}/en/en_US/amy/medium",
+        settings.voice.tts_voice_hi: f"{base}/hi/hi_IN/pratham/medium",
+    }
+    tts.PIPER_DIR.mkdir(parents=True, exist_ok=True)
+    for name, url in voices.items():
+        if tts.available(name):
+            ui.info(f"✓ {name} already present")
+            continue
+        for ext in (".onnx", ".onnx.json"):
+            dst = tts.PIPER_DIR / f"{name}{ext}"
+            ui.info(f"downloading {name}{ext} ...")
+            try:
+                urllib.request.urlretrieve(f"{url}/{name}{ext}", dst)
+            except Exception as e:
+                ui.console.print(f"[bad]fail:[/] {e}")
+                raise typer.Exit(1)
+        ui.info(f"✓ {name}")
+    ui.info(f"piper voices → {tts.PIPER_DIR}")
+
+
+@app.command()
+def checkin() -> None:
+    """One proactive mood check-in (Ira asks, you reply)."""
+    from ..core import checkin as checkin_mod
+    from ..core import llm
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    prompt = checkin_mod.opener()
+    ui.ira_say(prompt)
+    try:
+        resp = ui.you_prompt().strip()
+    except (EOFError, KeyboardInterrupt):
+        ui.console.print()
+        raise typer.Exit()
+    if not resp:
+        raise typer.Exit()
+    m, reply = checkin_mod.record(prompt, resp)
+    ui.mood_line(m)
+    ui.ira_say(reply)
+
+
+@app.command()
+def serve() -> None:
+    """Run the background check-in scheduler (notify-send at intervals)."""
+    from ..scheduler import run
+
+    run()
+
+
+@app.command()
+def standup() -> None:
+    """Auto daily standup from git + work logs + tasks + mood."""
+    from ..core import llm, standup as standup_mod
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    _data, text = standup_mod.generate()
+    ui.ira_say(text)
+
+
+if __name__ == "__main__":
+    app()

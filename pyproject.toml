@@ -1,0 +1,44 @@
+[project]
+name = "ira"
+version = "0.1.0"
+description = "Ira — offline voice + text personal assistant (mood + work brain)"
+authors = [{ name = "Siddhesh Lad", email = "siddhesh@shreenm.shop" }]
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "ollama>=0.3.0",
+    "sqlite-vec>=0.1.3",
+    "apscheduler>=3.10",
+    "plotext>=5.2",
+    "python-dateutil>=2.9",
+]
+
+[project.optional-dependencies]
+# Voice stack (P3) — CPU-light defaults, installable on 3.13 without torch.
+voice = [
+    "sounddevice>=0.4",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "faster-whisper>=1.0",
+    "piper-tts>=1.2",
+    "noisereduce>=3.0",   # light denoise (default); DeepFilterNet optional below
+    # VAD: faster-whisper's built-in vad_filter (bundled silero ONNX) handles
+    # turn-trimming — no separate torch VAD needed for the core loop.
+]
+# Optional higher-quality but heavy (torch) — install if the light stack isn't enough.
+voice-pro = [
+    "openwakeword>=0.6",  # wake-word "Ira" (onnxruntime)
+    "deepfilternet>=0.5", # better denoise
+    "silero-vad>=5.1",    # better VAD
+]
+
+[project.scripts]
+ira = "ira.cli.main:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ira"]

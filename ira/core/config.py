@@ -1,0 +1,53 @@
+"""Central config: paths, model names, tunables. No secrets — fully local."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# --- XDG-ish local paths (offline, single-user) ---------------------------
+DATA_DIR = Path(os.environ.get("IRA_DATA_DIR", Path.home() / ".local/share/ira"))
+CONFIG_DIR = Path(os.environ.get("IRA_CONFIG_DIR", Path.home() / ".config/ira"))
+CACHE_DIR = Path(os.environ.get("IRA_CACHE_DIR", Path.home() / ".cache/ira"))
+
+DB_PATH = DATA_DIR / "ira.db"
+
+
+@dataclass(frozen=True)
+class Models:
+    # Two-tier brain: deep (text/reflection) vs fast (voice/quick).
+    deep: str = "qwen2.5:7b-instruct"
+    fast: str = "qwen2.5:3b-instruct"
+    embed: str = "nomic-embed-text"
+    embed_dim: int = 768  # nomic-embed-text output dim
+
+
+@dataclass(frozen=True)
+class Voice:
+    whisper_model: str = "small"      # faster-whisper size
+    whisper_compute: str = "int8"     # CPU-friendly
+    language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
+    sample_rate: int = 16000
+    denoise: bool = True              # DeepFilterNet before STT (noisy office)
+    wake_word: str = "ira"
+    tts_voice_en: str = "en_US-amy-medium"
+    tts_voice_hi: str = "hi_IN-pratham-medium"
+
+
+@dataclass(frozen=True)
+class Settings:
+    models: Models = field(default_factory=Models)
+    voice: Voice = field(default_factory=Voice)
+    # Proactive check-in interval (minutes); 0 disables.
+    checkin_interval_min: int = 180
+    # How many past entries to pull into context via semantic recall.
+    recall_k: int = 5
+    ollama_host: str = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+
+
+settings = Settings()
+
+
+def ensure_dirs() -> None:
+    for d in (DATA_DIR, CONFIG_DIR, CACHE_DIR):
+        d.mkdir(parents=True, exist_ok=True)
