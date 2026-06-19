@@ -26,15 +26,25 @@ def _recall_block(query: str, k: int) -> str:
     return "[Yaad-daasht — purani relevant baatein]\n" + "\n".join(lines)
 
 
+_VOICE_NOTE = (
+    "[Voice mode] Reply sirf 1-2 chhote sentence me de. SIRF Roman/Latin Hinglish "
+    "(Devanagari nahi). Koi list/bullet nahi — natural bol, jaise awaaz me jawab de raha ho."
+)
+
+
 def respond(
-    history: list[dict[str, str]], user_text: str, k: int = 5, fast: bool = False
+    history: list[dict[str, str]], user_text: str, k: int = 5,
+    fast: bool = False, voice: bool = False, source: str = "text",
 ) -> Iterator[str]:
     """Stream a reply. Stores the user turn (+mood) and grounds in memory.
-    `history` is the in-session [{'role','content'}] list (without this turn)."""
-    entry_id = memory.add_entry(user_text, type="chat", source="text")
+    `history` is the in-session [{'role','content'}] list (without this turn).
+    `voice=True` → short, Roman-Hinglish replies tuned for TTS."""
+    entry_id = memory.add_entry(user_text, type="chat", source=source)
     mood.record(entry_id, user_text)
 
     ctx_parts = [_context_block(), _recall_block(user_text, k)]
+    if voice:
+        ctx_parts.insert(0, _VOICE_NOTE)
     ctx = "\n\n".join(p for p in ctx_parts if p)
 
     messages: list[dict[str, str]] = []

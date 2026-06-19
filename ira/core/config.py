@@ -27,6 +27,12 @@ class Voice:
     whisper_model: str = "small"      # faster-whisper size
     whisper_compute: str = "int8"     # CPU-friendly
     language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
+    # Priming prompt biases Whisper to emit Roman-script Hinglish (not Devanagari).
+    # Generic mood/work vocab — no rare words (those leak into transcripts).
+    stt_prompt: str = (
+        "Yaar aaj subah fresh lag raha tha, phir office me kaam zyada ho gaya. "
+        "Mood theek hai bas thodi energy kam hai. Kal deadline hai."
+    )
     sample_rate: int = 16000
     # noisereduce (light) over-suppresses speech → empty STT. Off by default;
     # enable only with DeepFilterNet (voice-pro) which is gentler.

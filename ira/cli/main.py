@@ -297,7 +297,9 @@ def voice_test(
         ui.console.print("[bad]kuch transcribe nahi hua — mic/volume check kar.[/]")
         raise typer.Exit(1)
     ui.console.print(f"[you]suna ›[/] {text}")
-    reply = ui.stream_ira(assistant.respond([], text, fast=True))
+    reply = ui.stream_ira(
+        assistant.respond([], text, fast=False, voice=True, source="voice")
+    )
     if speak:
         if not tts.speak(reply):
             ui.info("(tts voice nahi mila — `ira voice-setup`)")

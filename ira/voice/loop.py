@@ -21,7 +21,9 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
     if text.lower().strip(" .!?") in {"bas", "ruk", "exit", "bye", "band karo"}:
         return False
 
-    reply = ui.stream_ira(assistant.respond(history, text, fast=True))
+    reply = ui.stream_ira(
+        assistant.respond(history, text, fast=False, voice=True, source="voice")
+    )
     history.append({"role": "user", "content": text})
     history.append({"role": "assistant", "content": reply})
     if not tts.speak(reply):
@@ -32,7 +34,7 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
 def run(wake: bool = False) -> None:
     """Push-to-talk voice loop. If wake=True, gate each turn on the wake word."""
     ui.banner()
-    ui.info("voice mode (3B, snappy). 'bas'/'ruk' bolke ya Ctrl-C se band kar.\n")
+    ui.info("voice mode. 'bas'/'ruk' bolke ya Ctrl-C se band kar.\n")
     history: list[dict[str, str]] = []
     while True:
         try:

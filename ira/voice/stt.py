@@ -31,5 +31,6 @@ def transcribe(audio: np.ndarray) -> str:
         language=settings.voice.language,  # 'hi' biases Hinglish; whisper still mixes EN
         vad_filter=True,                   # drop leading/trailing silence
         beam_size=5,                       # better accuracy; clips are short
+        initial_prompt=settings.voice.stt_prompt,  # bias Roman-script Hinglish
     )
     return " ".join(s.text.strip() for s in segments).strip()
