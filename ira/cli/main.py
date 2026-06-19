@@ -240,6 +240,69 @@ def voice(wake: bool = typer.Option(False, "--wake", help="Gate on wake word 'Ir
     loop.run(wake=wake)
 
 
+@app.command("voice-test")
+def voice_test(
+    seconds: float = typer.Option(6.0, help="Recording length."),
+    speak: bool = typer.Option(True, help="Speak Ira's reply via TTS."),
+    device: Optional[int] = typer.Option(None, "--device", "-d", help="Input device index."),
+    save: Optional[str] = typer.Option(None, "--save", help="Save raw recording to this wav (debug)."),
+) -> None:
+    """One-shot mic test: record N sec → denoise → STT → Ira → TTS. No stdin needed."""
+    import time
+
+    from ..core import assistant, llm
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    try:
+        from ..voice import capture, denoise, stt, tts
+    except Exception as e:
+        ui.console.print(f"[bad]voice deps missing:[/] {e}")
+        raise typer.Exit(1)
+
+    for n in (3, 2, 1):
+        ui.console.print(f"[warn]{n}...[/]")
+        time.sleep(1)
+    ui.console.print(f"[good]🎙  BOL ab! ({seconds:.0f}s)[/]")
+    audio = capture.record_seconds(seconds, device=device)
+    import numpy as np
+
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    rms = float(np.sqrt(np.mean(audio**2))) if audio.size else 0.0
+    ui.info(f"mic level → peak {peak:.3f}  rms {rms:.4f}  ({audio.size} samples)")
+    if save:
+        import wave as _wave
+
+        with _wave.open(save, "wb") as wf:
+            wf.setnchannels(1); wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+        ui.info(f"saved raw → {save}")
+    if peak < 1e-3:
+        ui.console.print(
+            "[bad]mic ne kuch capture nahi kiya (silence).[/] "
+            "mic muted/gain-low ho sakta, ya galat input device. "
+            "`ira voice-test --device <N>` try kar (devices list niche)."
+        )
+        for i, d in enumerate(__import__("sounddevice").query_devices()):
+            if d["max_input_channels"] > 0:
+                ui.console.print(f"  [muted][{i}][/] {d['name']}")
+        raise typer.Exit(1)
+    ui.info("processing...")
+    audio = denoise.reduce(audio)
+    text = stt.transcribe(audio)
+    if not text:
+        ui.console.print("[bad]kuch transcribe nahi hua — mic/volume check kar.[/]")
+        raise typer.Exit(1)
+    ui.console.print(f"[you]suna ›[/] {text}")
+    reply = ui.stream_ira(assistant.respond([], text, fast=True))
+    if speak:
+        if not tts.speak(reply):
+            ui.info("(tts voice nahi mila — `ira voice-setup`)")
+
+
 @app.command("voice-setup")
 def voice_setup() -> None:
     """Download Piper TTS voices (one-time, online) + show voice stack status."""

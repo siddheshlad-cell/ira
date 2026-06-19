@@ -28,7 +28,9 @@ class Voice:
     whisper_compute: str = "int8"     # CPU-friendly
     language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
     sample_rate: int = 16000
-    denoise: bool = True              # DeepFilterNet before STT (noisy office)
+    # noisereduce (light) over-suppresses speech → empty STT. Off by default;
+    # enable only with DeepFilterNet (voice-pro) which is gentler.
+    denoise: bool = False
     wake_word: str = "ira"
     tts_voice_en: str = "en_US-amy-medium"
     tts_voice_hi: str = "hi_IN-pratham-medium"

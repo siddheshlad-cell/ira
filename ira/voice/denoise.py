@@ -7,8 +7,11 @@ from ..core.config import settings
 
 
 def reduce(audio: np.ndarray) -> np.ndarray:
-    """Denoise mono float32 audio at config sample rate. No-op on empty/short."""
+    """Denoise mono float32 audio at config sample rate. No-op on empty/short/silent."""
     if not settings.voice.denoise or audio.size < settings.voice.sample_rate // 2:
+        return audio
+    # Silent / near-silent input → denoise divides by ~0 and yields NaN. Skip it.
+    if float(np.max(np.abs(audio))) < 1e-3:
         return audio
     sr = settings.voice.sample_rate
 
@@ -27,7 +30,8 @@ def reduce(audio: np.ndarray) -> np.ndarray:
     try:
         import noisereduce as nr
 
-        return nr.reduce_noise(y=audio, sr=sr, stationary=False).astype(np.float32)
+        out = nr.reduce_noise(y=audio, sr=sr, stationary=False).astype(np.float32)
+        return np.nan_to_num(out)  # guard any residual NaN/inf
     except Exception:
         # Denoise unavailable — pass through rather than fail the pipeline.
         return audio
