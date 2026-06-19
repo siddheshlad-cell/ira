@@ -57,6 +57,57 @@ def record_until_enter(device: int | None = None) -> np.ndarray:
     return _resample_16k(np.concatenate(chunks, axis=0).flatten(), sr)
 
 
+def record_until_silence(
+    device: int | None = None,
+    max_seconds: float = 15.0,
+    silence_sec: float = 1.4,
+    start_timeout: float = 8.0,
+) -> np.ndarray:
+    """Hands-free turn: record until ~1.4s of silence after speech starts.
+    No stdin needed → works even when launched as a background task.
+    Calibrates the noise floor first so it works in a noisy office."""
+    import sounddevice as sd
+
+    sr = _device_rate(device)
+    block = max(1, int(0.03 * sr))  # 30 ms frames
+
+    with sd.InputStream(samplerate=sr, channels=1, dtype="float32",
+                        device=device, blocksize=block) as stream:
+        # Calibrate noise floor (~0.4s of ambient).
+        floor_rms = []
+        for _ in range(int(0.4 / 0.03)):
+            d, _o = stream.read(block)
+            floor_rms.append(float(np.sqrt(np.mean(d**2))) if d.size else 0.0)
+        floor = float(np.median(floor_rms)) if floor_rms else 0.0
+        thresh = max(0.035, floor * 3.0)  # speech must clear this
+
+        print("🎙  bol...", flush=True)
+        chunks: list[np.ndarray] = []
+        started = False
+        silence = 0.0
+        elapsed = 0.0
+        while elapsed < max_seconds:
+            d, _o = stream.read(block)
+            d = d.flatten()
+            chunks.append(d)
+            dt = len(d) / sr
+            elapsed += dt
+            rms = float(np.sqrt(np.mean(d**2))) if d.size else 0.0
+            if rms > thresh:
+                started = True
+                silence = 0.0
+            elif started:
+                silence += dt
+                if silence >= silence_sec:
+                    break
+            elif elapsed >= start_timeout:
+                break  # no speech at all
+
+    if not started or not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return _resample_16k(np.concatenate(chunks).flatten(), sr)
+
+
 def record_seconds(seconds: float, device: int | None = None) -> np.ndarray:
     """Fixed-length capture at the device native rate, resampled to 16k."""
     import sounddevice as sd

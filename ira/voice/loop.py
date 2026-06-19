@@ -7,10 +7,10 @@ from . import capture, denoise, stt, tts
 
 
 def _handle_turn(history: list[dict[str, str]]) -> bool:
-    """One push-to-talk turn. Returns False to end the loop."""
-    audio = capture.record_until_enter()
+    """One hands-free turn (auto silence-stop). Returns False to end the loop."""
+    audio = capture.record_until_silence()
     if audio.size == 0:
-        ui.info("kuch suna nahi.")
+        ui.info("kuch suna nahi — phir bol.")
         return True
     audio = denoise.reduce(audio)
     text = stt.transcribe(audio)
@@ -34,7 +34,8 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
 def run(wake: bool = False) -> None:
     """Push-to-talk voice loop. If wake=True, gate each turn on the wake word."""
     ui.banner()
-    ui.info("voice mode. 'bas'/'ruk' bolke ya Ctrl-C se band kar.\n")
+    ui.info("voice mode — hands-free. Bol, ruk jaana; turn khud complete hoga. "
+            "'bas'/'ruk' bolke ya Ctrl-C se band.\n")
     history: list[dict[str, str]] = []
     while True:
         try:
