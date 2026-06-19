@@ -39,7 +39,7 @@ class Voice:
     denoise: bool = False
     wake_word: str = "ira"
     tts_voice_en: str = "en_US-amy-medium"
-    tts_voice_hi: str = "hi_IN-pratham-medium"
+    tts_voice_hi: str = "hi_IN-priyamvada-medium"  # Indian female
 
 
 @dataclass(frozen=True)

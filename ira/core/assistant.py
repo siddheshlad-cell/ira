@@ -27,8 +27,9 @@ def _recall_block(query: str, k: int) -> str:
 
 
 _VOICE_NOTE = (
-    "[Voice mode] Reply sirf 1-2 chhote sentence me de. SIRF Roman/Latin Hinglish "
-    "(Devanagari nahi). Koi list/bullet nahi — natural bol, jaise awaaz me jawab de raha ho."
+    "[Voice mode] Reply sirf 1-2 chhote sentence me de. Devanagari (Hindi script) me "
+    "likh — Hinglish bol, common English words bhi Devanagari me (jaise 'ऑफिस', 'ब्रेक', "
+    "'प्रोजेक्ट'). Koi list/bullet nahi — natural, jaise koi awaaz me pyaar se jawab de rahi ho."
 )
 
 
