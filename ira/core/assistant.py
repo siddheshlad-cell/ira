@@ -27,9 +27,14 @@ def _recall_block(query: str, k: int) -> str:
 
 
 _VOICE_NOTE = (
-    "[Voice mode] Reply sirf 1-2 chhote sentence me de. Devanagari (Hindi script) me "
-    "likh — Hinglish bol, common English words bhi Devanagari me (jaise 'ऑफिस', 'ब्रेक', "
-    "'प्रोजेक्ट'). Koi list/bullet nahi — natural, jaise koi awaaz me pyaar se jawab de rahi ho."
+    "[Voice mode] Reply Devanagari script me likh, par bhasha CASUAL ROZMARRA KI HINGLISH "
+    "ho — jaise dost baat karta hai. English words Devanagari me likh ('ऑफिस','ब्रेक',"
+    "'प्रोजेक्ट','टास्क','मूड').\n"
+    "Shudh/formal Hindi BILKUL nahi (jaise 'कार्य','कल्पना','सुगंधित','महसूस','उपयोग') — "
+    "uski jagah casual bol ('काम','आइडिया','अच्छा लगेगा').\n"
+    "Sirf 1-2 chhote sentence, koi list nahi.\n"
+    "Example SIRF tone/style ke liye (copy mat kar, content user ki baat pe based ho): "
+    "'अरे यार, ऑफिस में काम ज़्यादा है तो थोड़ा ब्रेक ले ले। एक छोटा टास्क पहले निपटा दे, फिर अच्छा लगेगा।'"
 )
 
 
