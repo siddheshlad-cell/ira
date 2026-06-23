@@ -1,7 +1,7 @@
 """Freeform journaling: store entry, extract mood, return a short reflection."""
 from __future__ import annotations
 
-from . import llm, memory, mood
+from . import llm, memory, mood, translit
 
 _REFLECT = """Siddhesh ne abhi yeh journal kiya:
 "{text}"
@@ -31,4 +31,4 @@ def write(text: str, source: str = "text") -> tuple[int, dict, str]:
         ],
         fast=False,
     )
-    return entry_id, m, reflection
+    return entry_id, m, translit.to_roman(reflection)

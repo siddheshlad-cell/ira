@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..core import translit
 from ..core.config import settings
 
 _model = None
@@ -33,4 +34,6 @@ def transcribe(audio: np.ndarray) -> str:
         beam_size=5,                       # better accuracy; clips are short
         initial_prompt=settings.voice.stt_prompt,  # bias Roman-script Hinglish
     )
-    return " ".join(s.text.strip() for s in segments).strip()
+    text = " ".join(s.text.strip() for s in segments).strip()
+    # Whisper transcribes Hindi in Devanagari; Ira keeps text Roman-Hinglish.
+    return translit.to_roman(text)

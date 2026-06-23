@@ -12,6 +12,7 @@ dependencies = [
     "apscheduler>=3.10",
     "plotext>=5.2",
     "python-dateutil>=2.9",
+    "indic-transliteration>=2.3",  # Devanagari -> Roman-Hinglish backstop (offline)
 ]
 
 [project.optional-dependencies]

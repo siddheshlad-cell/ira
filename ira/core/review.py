@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from datetime import datetime
 
-from . import insights, llm, mood, projects
+from . import insights, llm, mood, projects, translit
 from .config import DATA_DIR
 from .db import get_conn
 
@@ -102,6 +102,7 @@ Yaad rakh: ROMAN Hinglish only, koi Devanagari nahi. Short, warm par real."""
 
     text = llm.chat([{"role": "user", "content": prompt}], model=REVIEW_MODEL,
                     options={"temperature": 0.5})
+    text = translit.to_roman(text)
 
     REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%G-W%V")

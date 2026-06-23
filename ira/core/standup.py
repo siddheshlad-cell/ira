@@ -1,7 +1,7 @@
 """Auto daily standup: git commits + work_log + done tasks + mood → Hinglish summary."""
 from __future__ import annotations
 
-from . import llm, mood, projects, tasks
+from . import llm, mood, projects, tasks, translit
 from .db import get_conn
 
 
@@ -70,4 +70,4 @@ Ek crisp daily standup likh:
 Short, motivating par realistic. Data ke bahar kuch invent mat kar."""
     text = llm.chat([{"role": "user", "content": prompt}], fast=False,
                     options={"temperature": 0.5})
-    return d, text
+    return d, translit.to_roman(text)

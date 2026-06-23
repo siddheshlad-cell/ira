@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from . import llm, memory, mood
+from . import llm, memory, mood, translit
 
 
 def _context_block() -> str:
@@ -59,4 +59,9 @@ def respond(
     messages.extend(history)
     messages.append({"role": "user", "content": user_text})
 
-    yield from llm.chat_stream(messages, fast=fast)
+    stream = llm.chat_stream(messages, fast=fast)
+    # Text mode: romanise any Devanagari the model slips into (user reads it).
+    # Voice mode: keep Devanagari — the Hindi TTS voice speaks it better.
+    if not voice:
+        stream = translit.roman_stream(stream)
+    yield from stream

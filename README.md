@@ -84,7 +84,7 @@ Future web/desktop/mobile wrap the same `core/` (planned FastAPI layer).
 
 ```
 core/  config db llm memory mood journal projects tasks standup checkin
-       assistant insights review
+       assistant insights review translit
 voice/ capture denoise stt tts wakeword loop
 cli/   main ui
 scheduler.py
@@ -92,7 +92,9 @@ scheduler.py
 
 ## Notes / known tuning areas
 
+- When the LLM or Whisper STT slips into Devanagari, `core/translit.py` romanises it
+  to casual Roman-Hinglish on the output boundary (deterministic, offline). Voice
+  replies keep Devanagari on purpose — the Hindi Piper voice speaks it better.
 - Hinglish-Latin phrasing from the LLM is still rough — prompt tuning ongoing.
-- STT with `language='hi'` transcribes in Devanagari; Hinglish-Latin output needs work.
 - Wake-word "Ira" is short → push-to-talk is primary; train a custom openWakeWord model for best results.
 - 7B on CPU ≈ 4-6 tok/s; voice mode uses 3B for snappier replies.

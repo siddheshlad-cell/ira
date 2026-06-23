@@ -579,7 +579,7 @@ def ask(
     k: int = typer.Option(5, "-k", help="Kitne past entries pull kare."),
 ) -> None:
     """Apni memory se semantic search — purani baatein/notes/journal dhoondh."""
-    from ..core import llm, memory
+    from ..core import llm, memory, translit
 
     db.init_db()
     if not llm.ping():
@@ -605,7 +605,7 @@ def ask(
     )
     answer = llm.chat([{"role": "user", "content": prompt}], fast=True,
                       options={"temperature": 0.3})
-    ui.ira_say(answer)
+    ui.ira_say(translit.to_roman(answer))
 
 
 if __name__ == "__main__":
