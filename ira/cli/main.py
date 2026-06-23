@@ -545,5 +545,40 @@ def next_() -> None:
     _render_next()
 
 
+@app.command()
+def ask(
+    query: str = typer.Argument(..., help="Kya dhoondhna hai memory me."),
+    k: int = typer.Option(5, "-k", help="Kitne past entries pull kare."),
+) -> None:
+    """Apni memory se semantic search — purani baatein/notes/journal dhoondh."""
+    from ..core import llm, memory
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    hits = memory.recall(query, k=k)
+    if not hits:
+        ui.info("memory me kuch relevant nahi mila.")
+        raise typer.Exit()
+
+    for h in hits:
+        snippet = h["text"][:160].replace("\n", " ")
+        ui.console.print(f"[muted]({h['type']}, {h['ts'][:10]})[/] {snippet}")
+    ui.console.print()
+
+    context = "\n".join(f"- ({h['type']}, {h['ts'][:10]}) {h['text'][:300]}" for h in hits)
+    prompt = (
+        "ROMAN-SCRIPT HINGLISH me jawab de (Latin letters, casual). Devanagari nahi.\n"
+        f"Siddhesh ka sawaal: \"{query}\"\n\n"
+        f"Niche uski apni purani baatein hain — SIRF inhi ke aadhar pe jawab de, "
+        f"agar inme jawab nahi hai to saaf bol 'memory me ye nahi mila'. Invent mat kar.\n"
+        f"{context}\n\nChhota seedha jawab de."
+    )
+    answer = llm.chat([{"role": "user", "content": prompt}], fast=True,
+                      options={"temperature": 0.3})
+    ui.ira_say(answer)
+
+
 if __name__ == "__main__":
     app()

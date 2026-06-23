@@ -50,7 +50,12 @@ def generate() -> tuple[dict, str]:
                 f"energy {d['mood']['energy']}/10)") if d["mood"] else "unknown"
 
     raw = "\n".join(lines) if lines else "aaj koi tracked activity nahi."
-    prompt = f"""Aaj ka activity:
+    prompt = f"""BHASHA RULE (sabse important): jawab ROMAN-SCRIPT HINGLISH me likh \
+(Latin letters me Hindi), casual rozmarra. Devanagari ka ek bhi akshar nahi, \
+shudh/formal Hindi nahi. Technical terms English me (commit, repo, voice). Koi \
+preamble/heading nahi jaise "Here's a standup" — seedha shuru kar.
+
+Aaj ka activity:
 {raw}
 
 Pending tasks:
@@ -58,10 +63,11 @@ Pending tasks:
 
 Siddhesh ka current mood: {mood_str}.
 
-Ek crisp Hinglish daily standup likh:
-1. "Aaj kya hua" — 2-4 bullets.
-2. "Kal/aage" — top 2-3 next steps. Agar mood low/energy kam hai to light tasks
+Ek crisp daily standup likh:
+1. **Aaj kya hua** — 2-4 bullets.
+2. **Kal/aage** — top 2-3 next steps. Agar mood low/energy kam hai to light tasks
    pehle suggest kar, heavy kaam baad me.
-Short rakh, motivating par realistic."""
-    text = llm.chat([{"role": "user", "content": prompt}], fast=False)
+Short, motivating par realistic. Data ke bahar kuch invent mat kar."""
+    text = llm.chat([{"role": "user", "content": prompt}], fast=False,
+                    options={"temperature": 0.5})
     return d, text
