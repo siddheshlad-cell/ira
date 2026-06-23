@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
-from .db import get_conn, now_iso
+from .db import get_conn, meta_get, meta_set, now_iso
+
+# A repo with no commit in this many days is flagged "stale" in the dashboard.
+STALE_DAYS = 14
 
 
 def _git(path: str, *args: str) -> Optional[str]:
@@ -20,16 +24,47 @@ def _git(path: str, *args: str) -> Optional[str]:
 
 
 def git_info(path: str) -> Optional[dict]:
-    """Branch, last commit, dirty flag for a local repo. None if not a repo."""
+    """Branch, last commit, dirty/ahead-behind/age for a local repo. None if not a repo."""
     if not path or not Path(path).exists():
         return None
     branch = _git(path, "rev-parse", "--abbrev-ref", "HEAD")
     if branch is None:
         return None
     last = _git(path, "log", "-1", "--pretty=%h %s")
-    dirty = bool(_git(path, "status", "--porcelain"))
     commit = _git(path, "rev-parse", "--short", "HEAD")
-    return {"branch": branch, "last_commit": last, "dirty": dirty, "commit": commit}
+
+    porcelain = _git(path, "status", "--porcelain")
+    dirty_count = len(porcelain.splitlines()) if porcelain else 0
+
+    # Ahead/behind vs upstream — None when no upstream is configured.
+    ahead = behind = None
+    ab = _git(path, "rev-list", "--left-right", "--count", "@{u}...HEAD")
+    if ab:
+        try:
+            behind, ahead = (int(x) for x in ab.split())
+        except ValueError:
+            pass
+
+    # Days since last commit (committer date).
+    age_days = None
+    ct = _git(path, "log", "-1", "--format=%ct")
+    if ct:
+        try:
+            age_days = int((time.time() - int(ct)) / 86400)
+        except ValueError:
+            pass
+
+    return {
+        "branch": branch,
+        "last_commit": last,
+        "commit": commit,
+        "dirty": dirty_count > 0,
+        "dirty_count": dirty_count,
+        "ahead": ahead,
+        "behind": behind,
+        "age_days": age_days,
+        "stale": age_days is not None and age_days >= STALE_DAYS,
+    }
 
 
 def commits_today(path: str) -> list[str]:
@@ -82,3 +117,50 @@ def log_work(name: str, summary: str) -> int:
             (proj["id"], summary, gi["commit"] if gi else None, now_iso()),
         )
     return cur.lastrowid
+
+
+def sync_worklog() -> dict[str, int]:
+    """Auto-capture new git commits across registered repos into work_log.
+
+    Per project we remember the last-synced HEAD in `meta`; on each run only
+    commits since then are logged (commit subject + short hash + commit date).
+    First sync for a repo baselines from midnight today to avoid dumping all
+    history. Returns {project_name: commits_logged} for projects with new work.
+    """
+    results: dict[str, int] = {}
+    for p in list_all():
+        path = p.get("path")
+        if not path:
+            continue
+        head = _git(path, "rev-parse", "HEAD")
+        if not head:
+            continue  # not a repo / empty
+        key = f"synced_commit:{p['id']}"
+        last = meta_get(key)
+        if last:
+            out = _git(path, "log", f"{last}..HEAD", "--pretty=%h%x1f%s%x1f%cI")
+        else:
+            out = _git(path, "log", "--since=midnight", "--pretty=%h%x1f%s%x1f%cI")
+
+        n = 0
+        with get_conn() as conn:
+            for line in (out.splitlines() if out else []):
+                if not line:
+                    continue
+                short, subj, iso = (line.split("\x1f") + ["", ""])[:3]
+                dup = conn.execute(
+                    "SELECT 1 FROM work_log WHERE project_id=? AND git_commit=?",
+                    (p["id"], short),
+                ).fetchone()
+                if dup:
+                    continue
+                conn.execute(
+                    "INSERT INTO work_log(project_id, summary, git_commit, ts) "
+                    "VALUES(?,?,?,?)",
+                    (p["id"], subj, short, iso or now_iso()),
+                )
+                n += 1
+        meta_set(key, head)
+        if n:
+            results[p["name"]] = n
+    return results

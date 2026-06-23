@@ -380,5 +380,83 @@ def standup() -> None:
     ui.ira_say(text)
 
 
+@app.command()
+def dash() -> None:
+    """Multi-repo dashboard: branch · dirty · ahead/behind · last commit."""
+    from rich.table import Table
+
+    from ..core import projects
+
+    db.init_db()
+    rows = projects.list_all()
+    if not rows:
+        ui.info("koi project nahi. `ira project add <name> <path>`.")
+        raise typer.Exit()
+
+    t = Table(border_style="panel.border", header_style="accent",
+              title=f"[ira]Ira[/] [muted]· {len(rows)} active[/]", title_justify="left")
+    t.add_column("project")
+    t.add_column("branch")
+    t.add_column("●", justify="right")
+    t.add_column("↑↓", justify="right")
+    t.add_column("last", justify="right")
+    for p in rows:
+        gi = p.get("git")
+        if not gi:
+            t.add_row(p["name"], "[muted]not a repo[/]", "", "", "")
+            continue
+        dirty = f"[warn]✎{gi['dirty_count']}[/]" if gi["dirty_count"] else "[muted]✎0[/]"
+        if gi["ahead"] is None:
+            ab = "[muted]·[/]"
+        else:
+            ab = f"[good]↑{gi['ahead']}[/] [bad]↓{gi['behind']}[/]"
+        age = gi["age_days"]
+        age_s = "[muted]—[/]" if age is None else (
+            "today" if age == 0 else f"{age}d")
+        if gi["stale"]:
+            age_s = f"[warn]⚠ {age_s}[/]"
+        t.add_row(p["name"], gi["branch"], dirty, ab, age_s)
+    ui.console.print(t)
+    ui.info("✎ uncommitted · ↑↓ vs upstream · ⚠ 14d+ no commit")
+
+
+@app.command()
+def sync() -> None:
+    """Auto-capture new git commits across repos into the work log."""
+    from ..core import projects
+
+    db.init_db()
+    res = projects.sync_worklog()
+    if not res:
+        ui.info("kuch naya commit nahi — work log up to date.")
+        raise typer.Exit()
+    for name, n in res.items():
+        ui.console.print(f"[good]✓[/] {name}: [accent]{n}[/] commit logged")
+
+
+@app.command(name="next")
+def next_() -> None:
+    """Ab kya karu — mood + priority + due aware task recommendation."""
+    from ..core import tasks
+
+    db.init_db()
+    ranked, m, mode = tasks.recommend()
+    if m:
+        ui.mood_line(m)
+    if not ranked:
+        ui.info("koi open task nahi. 🎉")
+        raise typer.Exit()
+    reason = ("energy kam lag rahi — halka kaam pehle, bhaari baad me."
+              if mode == "low" else "energy theek — high-priority pehle nipta.")
+    ui.console.print(f"[muted]{reason}[/]")
+    for i, r in enumerate(ranked):
+        pr = {"high": "bad", "med": "warn", "low": "muted"}[r["priority"]]
+        proj = f" [muted]· {r['project']}[/]" if r.get("project") else ""
+        due = f" [muted](due {r['due']})[/]" if r.get("due") else ""
+        mark = "[accent]→[/]" if i == 0 else " "
+        ui.console.print(
+            f"{mark} [muted]#{r['id']}[/] [{pr}]{r['priority']:>4}[/]  {r['title']}{proj}{due}")
+
+
 if __name__ == "__main__":
     app()
