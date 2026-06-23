@@ -434,6 +434,57 @@ def sync() -> None:
         ui.console.print(f"[good]✓[/] {name}: [accent]{n}[/] commit logged")
 
 
+@app.command()
+def insights() -> None:
+    """Mood ↔ kaam: kis project pe mood low/high rehta hai."""
+    from rich.table import Table
+
+    from ..core import insights as ins
+
+    db.init_db()
+    rows = ins.project_mood()
+    if not rows:
+        ui.info("abhi correlation ke liye data kam hai — thoda use kar fir dekh.")
+        raise typer.Exit()
+
+    t = Table(border_style="panel.border", header_style="accent",
+              title="[ira]Mood ↔ kaam[/] [muted]· low → high[/]", title_justify="left")
+    t.add_column("project")
+    t.add_column("avg mood", justify="right")
+    t.add_column("n", justify="right")
+    for r in rows:
+        c = ui.mood_color(int(round(r["avg_mood"])))
+        thin = " [muted](thin)[/]" if r["thin"] else ""
+        t.add_row(r["project"], f"[{c}]{r['avg_mood']}/10[/]{thin}", str(r["n"]))
+    ui.console.print(t)
+
+    # Deterministic, honest one-liner (no LLM — instant, no gibberish).
+    lo = rows[0]
+    solid = [r for r in rows if not r["thin"]]
+    if len(rows) < 2 or all(r["thin"] for r in rows):
+        note = f"{lo['project']} pe mood sabse low ({lo['avg_mood']}/10) — par data abhi thin, pakka nahi."
+    else:
+        hi = rows[-1]
+        tag = " (thin)" if lo["thin"] else ""
+        note = (f"{lo['project']} pe mood low ({lo['avg_mood']}/10){tag}, "
+                f"{hi['project']} pe sabse high ({hi['avg_mood']}/10).")
+    ui.console.print(f"[muted]{note}[/]")
+
+
+@app.command()
+def review(days: int = typer.Option(7, help="Review window in days.")) -> None:
+    """Weekly review: mood + kaam + wins + patterns → saved markdown."""
+    from ..core import llm, review as review_mod
+
+    db.init_db()
+    if not llm.ping():
+        ui.console.print("[bad]Ollama nahi chal raha.[/]")
+        raise typer.Exit(1)
+    path, text = review_mod.generate(days)
+    ui.ira_say(text)
+    ui.info(f"saved → {path}")
+
+
 @app.command(name="next")
 def next_() -> None:
     """Ab kya karu — mood + priority + due aware task recommendation."""
