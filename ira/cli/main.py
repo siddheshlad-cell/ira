@@ -449,12 +449,40 @@ def dash() -> None:
         raise typer.Exit()
 
 
+def _notify(title: str, body: str) -> None:
+    """Best-effort desktop notification; falls back to stdout."""
+    import subprocess
+
+    try:
+        subprocess.run(["notify-send", title, body], timeout=5)
+    except Exception:
+        ui.console.print(f"[accent]{title}[/] {body}")
+
+
 @app.command()
-def brief() -> None:
+def brief(
+    notify: bool = typer.Option(False, "--notify",
+                                help="Short desktop notification (headless/cron-friendly)."),
+) -> None:
     """Morning brief: mood + repos + next tasks + standup, ek jagah."""
-    from ..core import llm, mood, standup as standup_mod
+    from ..core import llm, mood, projects, tasks, standup as standup_mod
 
     db.init_db()
+
+    if notify:  # headless one-liner, no LLM
+        m = mood.latest()
+        dirty = sum(1 for p in projects.list_all()
+                    if p.get("git") and p["git"]["dirty_count"])
+        ranked, _m, _mode = tasks.recommend()
+        bits = []
+        if m:
+            bits.append(f"mood {m['score']}/10 · energy {m['energy']}/10")
+        bits.append(f"{dirty} repo dirty")
+        if ranked:
+            bits.append(f"next: {ranked[0]['title']}")
+        _notify("Ira · aaj ka brief", " · ".join(bits))
+        raise typer.Exit()
+
     m = mood.latest()
     greet = "[accent]Subah ka brief[/]" if m is None else "[accent]Aaj ka brief[/]"
     ui.console.print(greet)
