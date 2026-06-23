@@ -16,15 +16,16 @@ DB_PATH = DATA_DIR / "ira.db"
 @dataclass(frozen=True)
 class Models:
     # Two-tier brain: deep (text/reflection) vs fast (voice/quick).
-    deep: str = "qwen2.5:7b-instruct"
-    fast: str = "qwen2.5:3b-instruct"
+    # Low-RAM profile: deep collapsed onto 3b so the 7b (~5GB) never loads.
+    deep: str = os.environ.get("IRA_DEEP_MODEL", "qwen2.5:3b-instruct")
+    fast: str = os.environ.get("IRA_FAST_MODEL", "qwen2.5:3b-instruct")
     embed: str = "nomic-embed-text"
     embed_dim: int = 768  # nomic-embed-text output dim
 
 
 @dataclass(frozen=True)
 class Voice:
-    whisper_model: str = "small"      # faster-whisper size
+    whisper_model: str = "base"       # faster-whisper size (low-RAM; "small" = better)
     whisper_compute: str = "int8"     # CPU-friendly
     language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
     # Priming prompt biases Whisper to emit Roman-script Hinglish (not Devanagari).
