@@ -6,7 +6,7 @@ CPU-only, 16GB RAM ke liye tuned. Voice in + voice out, Hinglish-first.
 
 ## Stack (sab local)
 
-- **Brain:** Ollama — `qwen2.5:7b-instruct` (deep) + `qwen2.5:3b-instruct` (fast/voice), `nomic-embed-text` (memory)
+- **Brain:** Ollama — `qwen2.5:3b-instruct` (default deep+fast, low-RAM) + `qwen2.5:7b-instruct` (opt-in for weekly review), `nomic-embed-text` (memory)
 - **Memory:** SQLite + `sqlite-vec` (semantic recall)
 - **Voice:** `faster-whisper` (STT) · `noisereduce` (denoise) · `piper` (TTS) · `openWakeWord` (optional wake-word)
 - **UI:** Typer + Rich (calm terminal)
@@ -28,6 +28,7 @@ ira voice-setup                  # one-time: download Piper voices (online)
 ## Use
 
 ```bash
+# Companion (jajbaat)
 ira chat                 # text chat (mood-tracked, memory-grounded)
 ira voice                # push-to-talk voice (Enter to start/stop); --wake for wake-word
 ira journal "..."        # freeform journal → mood + reflection
@@ -35,19 +36,46 @@ ira mood                 # mood/energy trend graph
 ira checkin              # one proactive mood check-in
 ira serve                # background check-in scheduler (notify-send)
 
+# Work brain (kaam)
 ira project add <name> <path>    # register a git repo
-ira project list                 # git-aware status
-ira project log <name> "..."     # log work done
+ira dash                 # multi-repo dashboard: dirty · ahead/behind · last commit · stale
+ira sync                 # auto-capture new git commits into the work log (idempotent)
 ira task add "..." -p <proj> --priority high
 ira task list
+ira next                 # "ab kya karu" — mood + priority + due aware recommendation
 ira standup              # auto daily standup (git + work + mood-aware next steps)
+ira insights             # mood ↔ kaam: kis project pe mood low/high rehta hai
+ira review [--days 7]    # weekly Hinglish review → saved markdown (uses 7b by default)
+ira brief                # morning brief: mood + dash + next + standup, ek jagah
 ```
 
 ## Data
 
 - DB: `~/.local/share/ira/ira.db`
+- Weekly reviews: `~/.local/share/ira/reviews/YYYY-Www.md`
 - Piper voices: `~/.cache/ira/piper/`
 - Config via env: `IRA_DATA_DIR`, `OLLAMA_HOST`, etc. (see `ira/core/config.py`)
+
+## Low-RAM profile
+
+Defaults are tuned for a 16GB CPU laptop: deep+fast both run `qwen2.5:3b` so the
+7B (~5GB) never stays resident. Override per-invocation when you want more depth:
+
+```bash
+IRA_DEEP_MODEL=qwen2.5:7b-instruct ira journal "..."   # deeper reflection
+IRA_REVIEW_MODEL=qwen2.5:3b-instruct ira review          # lighter weekly review
+```
+
+`ira review` already defaults to the 7B (loads only for that call, then unloads).
+Pair with the Ollama service env for the full low-RAM setup:
+`OLLAMA_KEEP_ALIVE=30s`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`.
+
+## Tests
+
+```bash
+pip install "pytest>=8.0"
+pytest                   # core logic: recommend, insights, sync, meta (no Ollama needed)
+```
 
 ## Architecture
 
@@ -55,7 +83,8 @@ ira standup              # auto daily standup (git + work + mood-aware next step
 Future web/desktop/mobile wrap the same `core/` (planned FastAPI layer).
 
 ```
-core/  config db llm memory mood journal projects tasks standup checkin assistant
+core/  config db llm memory mood journal projects tasks standup checkin
+       assistant insights review
 voice/ capture denoise stt tts wakeword loop
 cli/   main ui
 scheduler.py

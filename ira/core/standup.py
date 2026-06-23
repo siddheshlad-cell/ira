@@ -16,6 +16,7 @@ def _work_logs_today() -> list[dict]:
 
 def gather() -> dict:
     """Collect today's raw activity across projects."""
+    projects.sync_worklog()  # capture newest commits into work_log first
     commits = {}
     for p in projects.list_all():
         if p.get("path"):

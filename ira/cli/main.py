@@ -380,18 +380,16 @@ def standup() -> None:
     ui.ira_say(text)
 
 
-@app.command()
-def dash() -> None:
-    """Multi-repo dashboard: branch · dirty · ahead/behind · last commit."""
+def _render_dash() -> bool:
+    """Print the multi-repo table. Returns False if no projects exist."""
     from rich.table import Table
 
     from ..core import projects
 
-    db.init_db()
     rows = projects.list_all()
     if not rows:
         ui.info("koi project nahi. `ira project add <name> <path>`.")
-        raise typer.Exit()
+        return False
 
     t = Table(border_style="panel.border", header_style="accent",
               title=f"[ira]Ira[/] [muted]· {len(rows)} active[/]", title_justify="left")
@@ -418,6 +416,61 @@ def dash() -> None:
         t.add_row(p["name"], gi["branch"], dirty, ab, age_s)
     ui.console.print(t)
     ui.info("✎ uncommitted · ↑↓ vs upstream · ⚠ 14d+ no commit")
+    return True
+
+
+def _render_next(show_mood: bool = True) -> None:
+    """Print the mood-aware task recommendation."""
+    from ..core import tasks
+
+    ranked, m, mode = tasks.recommend()
+    if show_mood and m:
+        ui.mood_line(m)
+    if not ranked:
+        ui.info("koi open task nahi. 🎉")
+        return
+    reason = ("energy kam lag rahi — halka kaam pehle, bhaari baad me."
+              if mode == "low" else "energy theek — high-priority pehle nipta.")
+    ui.console.print(f"[muted]{reason}[/]")
+    for i, r in enumerate(ranked):
+        pr = {"high": "bad", "med": "warn", "low": "muted"}[r["priority"]]
+        proj = f" [muted]· {r['project']}[/]" if r.get("project") else ""
+        due = f" [muted](due {r['due']})[/]" if r.get("due") else ""
+        mark = "[accent]→[/]" if i == 0 else " "
+        ui.console.print(
+            f"{mark} [muted]#{r['id']}[/] [{pr}]{r['priority']:>4}[/]  {r['title']}{proj}{due}")
+
+
+@app.command()
+def dash() -> None:
+    """Multi-repo dashboard: branch · dirty · ahead/behind · last commit."""
+    db.init_db()
+    if not _render_dash():
+        raise typer.Exit()
+
+
+@app.command()
+def brief() -> None:
+    """Morning brief: mood + repos + next tasks + standup, ek jagah."""
+    from ..core import llm, mood, standup as standup_mod
+
+    db.init_db()
+    m = mood.latest()
+    greet = "[accent]Subah ka brief[/]" if m is None else "[accent]Aaj ka brief[/]"
+    ui.console.print(greet)
+    if m:
+        ui.mood_line(m)
+    ui.console.print()
+    _render_dash()
+    ui.console.print()
+    ui.console.print("[accent]Ab kya karu:[/]")
+    _render_next(show_mood=False)
+    if llm.ping():
+        ui.console.print()
+        _data, text = standup_mod.generate()
+        ui.ira_say(text)
+    else:
+        ui.info("(standup ke liye Ollama chahiye)")
 
 
 @app.command()
@@ -488,25 +541,8 @@ def review(days: int = typer.Option(7, help="Review window in days.")) -> None:
 @app.command(name="next")
 def next_() -> None:
     """Ab kya karu — mood + priority + due aware task recommendation."""
-    from ..core import tasks
-
     db.init_db()
-    ranked, m, mode = tasks.recommend()
-    if m:
-        ui.mood_line(m)
-    if not ranked:
-        ui.info("koi open task nahi. 🎉")
-        raise typer.Exit()
-    reason = ("energy kam lag rahi — halka kaam pehle, bhaari baad me."
-              if mode == "low" else "energy theek — high-priority pehle nipta.")
-    ui.console.print(f"[muted]{reason}[/]")
-    for i, r in enumerate(ranked):
-        pr = {"high": "bad", "med": "warn", "low": "muted"}[r["priority"]]
-        proj = f" [muted]· {r['project']}[/]" if r.get("project") else ""
-        due = f" [muted](due {r['due']})[/]" if r.get("due") else ""
-        mark = "[accent]→[/]" if i == 0 else " "
-        ui.console.print(
-            f"{mark} [muted]#{r['id']}[/] [{pr}]{r['priority']:>4}[/]  {r['title']}{proj}{due}")
+    _render_next()
 
 
 if __name__ == "__main__":
