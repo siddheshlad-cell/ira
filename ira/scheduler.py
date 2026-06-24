@@ -5,6 +5,7 @@ Kept separate from the CLI so it can also back a future daemon/tray app.
 """
 from __future__ import annotations
 
+import signal
 import subprocess
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -33,6 +34,9 @@ def run() -> None:
     sched = BlockingScheduler()
     sched.add_job(fire_checkin, "interval", minutes=interval, id="checkin")
     print(f"Ira check-ins har {interval} min. Ctrl-C to stop.")
+
+    # Clean stop on `systemctl --user stop ira` / logout / shutdown (SIGTERM).
+    signal.signal(signal.SIGTERM, lambda *_: sched.shutdown(wait=False))
     try:
         sched.start()
     except (KeyboardInterrupt, SystemExit):

@@ -1,0 +1,13 @@
+[Unit]
+Description=Ira — offline assistant daemon (proactive check-ins)
+Documentation=https://github.com/siddheshlad/ira
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/user/Projects/ira/.venv/bin/ira serve
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

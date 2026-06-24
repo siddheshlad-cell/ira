@@ -1,0 +1,12 @@
+[Unit]
+Description=Ira login tasks — git sync + morning brief notification
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+# `-` prefixes: one task failing must not block the other.
+ExecStart=-/home/user/Projects/ira/.venv/bin/ira sync
+ExecStart=-/home/user/Projects/ira/.venv/bin/ira brief --notify
+
+[Install]
+WantedBy=default.target
