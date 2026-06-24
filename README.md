@@ -70,6 +70,12 @@ fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash
 - **Mood-guard** — "push kar" jaise risky action pe agar mood/energy low ho
   (Ira ke paas yeh signal hai) → pehle warn + extra confirm. Mood theek ho to
   koi friction nahi. `git push` always confirm (rule 3.3).
+- **CRM release ritual** — "release banao 1.3.1" → versionCode `YYMMDDNN` auto +
+  versionName/pubspec bump + `flutter build appbundle` (prod) + AAB ko
+  `~/Builds/playstore/YYYY/MM/DD/` me file. Confirm + mood-guard (prod ships).
+  Dirs: `IRA_CRM_FLUTTER_DIR`, `IRA_BUILDS_DIR`.
+- **Auto work-log** — "aaj ka log bana" → din ke git+tasks se professional
+  English daily log `~/Logs/prompts/YYYY/MM/DD/HH-MM_*.md` (§10 template).
 
 ## Data
 

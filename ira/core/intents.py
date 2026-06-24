@@ -55,6 +55,14 @@ INTENTS: list[Intent] = [
            _p(r"\b(git push|push kar(?:o|de| do)?|push to remote)\b"),
            capture="project", needs_confirm=True, risky=True,
            help="git push a project (rule 3.3 — always confirm)"),
+    Intent("release",
+           _p(r"\b(release banao|release bana|aab banao|aab bana|"
+              r"build (karo|kar|banao)|play ?store)\b"),
+           capture="version", needs_confirm=True, risky=True,
+           help="CRM prod release: bump version + build AAB (rule 7.7)"),
+    Intent("work_log",
+           _p(r"\b(aaj ka log|log bana|daily log|work log|kaam ka log)\b"),
+           uses_llm=True, help="auto English daily work-log (§10)"),
     Intent("dictate",
            _p(r"\b(dictate|dictation|likhwa(?:o|na)?|bol kar likh|type karwa)\b"),
            help="dictation mode (speak → typed into focused window)"),
@@ -154,6 +162,9 @@ def extract_slots(intent: Intent, text: str, m: re.Match) -> dict:
         slots["app"] = _remainder(text, m)
     elif intent.capture == "project":
         slots["project"] = _remainder(text, m) or None
+    elif intent.capture == "version":
+        v = re.search(r"\d+\.\d+(?:\.\d+)?", text)
+        slots["version"] = v.group(0) if v else None
     return slots
 
 

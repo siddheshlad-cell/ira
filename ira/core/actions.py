@@ -214,6 +214,36 @@ def _checkin(slots: dict) -> str:
     return checkin.opener()
 
 
+def _release(slots: dict) -> str:
+    """CRM prod release (rule 7.7). Confirm + mood-guard happen upstream."""
+    from datetime import datetime
+
+    from . import release
+    fl = release.flutter_dir()
+    if not fl.exists():
+        return f"CRM flutter dir nahi mila: {fl}"
+    cur = release.read_current(fl)
+    vname = (slots.get("version") or "").strip() or (cur[0] if cur else "")
+    if not vname:
+        return "versionName chahiye — bol 'release banao 1.3.1'."
+    pl = release.plan(vname, datetime.now(), cur[1] if cur else None)
+    release.apply_versions(pl, fl)
+    res = release.build_and_collect(pl, fl)
+    if not isinstance(res, str):
+        return f"release {vname} (vc {pl['version_code']}) ready → {res}"
+    return f"version {vname}+{pl['version_code']} set, par build fail: {res}"
+
+
+def _work_log(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from datetime import datetime
+
+    from . import worklog
+    path = worklog.generate(datetime.now())
+    return f"aaj ka log ban gaya → {path}"
+
+
 def _review(slots: dict) -> str:
     if not _llm_up():
         return _LLM_DOWN
@@ -245,6 +275,8 @@ HANDLERS = {
     "journal": _journal,
     "checkin": _checkin,
     "review": _review,
+    "release": _release,
+    "work_log": _work_log,
 }
 
 
