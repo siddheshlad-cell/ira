@@ -10,7 +10,16 @@ import sys
 
 import numpy as np
 
+from ..core import miccfg
 from ..core.config import settings
+
+
+def _resolve_device(device: int | None) -> int | None:
+    """Explicit arg wins; else the calibrated pin (-1 → system default)."""
+    if device is not None:
+        return device
+    d = miccfg.load().get("device", -1)
+    return None if d in (-1, None) else int(d)
 
 
 def _device_rate(device: int | None) -> int:
@@ -39,6 +48,7 @@ def record_until_enter(device: int | None = None) -> np.ndarray:
     """Push-to-talk: record until the user presses Enter. Default device = auto-detect."""
     import sounddevice as sd
 
+    device = _resolve_device(device)
     sr = _device_rate(device)
     q: "queue.Queue[np.ndarray]" = queue.Queue()
 
@@ -65,9 +75,12 @@ def record_until_silence(
 ) -> np.ndarray:
     """Hands-free turn: record until ~1.4s of silence after speech starts.
     No stdin needed → works even when launched as a background task.
-    Calibrates the noise floor first so it works in a noisy office."""
+    Calibrates the noise floor first so it works in a noisy office. The speech
+    threshold comes from `ira mic-cal` (no hard floor) so soft speech registers."""
     import sounddevice as sd
 
+    device = _resolve_device(device)
+    cfg_thresh = float(miccfg.load().get("threshold", 0.012))
     sr = _device_rate(device)
     block = max(1, int(0.03 * sr))  # 30 ms frames
 
@@ -79,7 +92,8 @@ def record_until_silence(
             d, _o = stream.read(block)
             floor_rms.append(float(np.sqrt(np.mean(d**2))) if d.size else 0.0)
         floor = float(np.median(floor_rms)) if floor_rms else 0.0
-        thresh = max(0.035, floor * 3.0)  # speech must clear this
+        # Calibrated personal threshold, but never below live ambient*2 (noise).
+        thresh = max(cfg_thresh, floor * 2.0)  # speech must clear this
 
         print("🎙  bol...", flush=True)
         chunks: list[np.ndarray] = []
@@ -112,6 +126,7 @@ def record_seconds(seconds: float, device: int | None = None) -> np.ndarray:
     """Fixed-length capture at the device native rate, resampled to 16k."""
     import sounddevice as sd
 
+    device = _resolve_device(device)
     sr = _device_rate(device)
     audio = sd.rec(int(seconds * sr), samplerate=sr, channels=1,
                    dtype="float32", device=device)

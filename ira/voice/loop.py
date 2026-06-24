@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..cli import ui
-from ..core import actions, assistant, confirm, router
+from ..core import actions, assistant, confirm, miccfg, router
 from . import capture, denoise, stt, tts
 from . import typing as vtype
 
@@ -82,9 +82,13 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
         ui.info("kuch suna nahi — phir bol.")
         return True
     audio = denoise.reduce(audio)
-    text = stt.transcribe(audio)
+    text, conf = stt.transcribe_conf(audio)
     if not text:
         ui.info("samajh nahi aaya, phir bol.")
+        return True
+    if miccfg.low_confidence(conf["avg_logprob"], conf["no_speech"]):
+        ui.info("saaf nahi suna — thoda paas aake ya clear bol.")
+        tts.speak("thoda paas aake ya clear bol, saaf nahi suna.")
         return True
     ui.console.print(f"[you]tu ›[/] {text}")
 

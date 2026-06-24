@@ -305,6 +305,57 @@ def voice_test(
             ui.info("(tts voice nahi mila — `ira voice-setup`)")
 
 
+@app.command("mic-cal")
+def mic_cal(
+    device: Optional[int] = typer.Option(None, "--device", "-d", help="Input device index (headset)."),
+    pin: bool = typer.Option(True, help="Pin this device in calibration."),
+) -> None:
+    """Calibrate the mic for quiet/whisper office speech (VAD threshold + gain)."""
+    import time
+
+    import numpy as np
+
+    from ..core import miccfg
+    try:
+        from ..voice import capture
+    except Exception as e:
+        ui.console.print(f"[bad]voice deps missing:[/] {e}")
+        raise typer.Exit(1)
+
+    def rms(a: np.ndarray) -> float:
+        return float(np.sqrt(np.mean(a ** 2))) if a.size else 0.0
+
+    ui.banner()
+    import sounddevice as sd
+    ui.info("input devices:")
+    for i, d in enumerate(sd.query_devices()):
+        if d["max_input_channels"] > 0:
+            ui.console.print(f"  [muted][{i}][/] {d['name']}")
+    ui.info("calibration: pehle 2s CHUP (ambient), fir 3s jaise office me bolega waise (soft/whisper).\n")
+
+    for n in (3, 2, 1):
+        ui.console.print(f"[warn]{n}...[/]")
+        time.sleep(1)
+    ui.console.print("[muted]🤫 chup raho… (ambient)[/]")
+    floor = rms(capture.record_seconds(2.0, device=device))
+    ui.console.print("[good]🎙  ab DHEERE bol (jaise office me)…[/]")
+    speech = rms(capture.record_seconds(3.0, device=device))
+    ui.info(f"ambient rms {floor:.4f} · speech rms {speech:.4f}")
+    if speech < 1e-4:
+        ui.console.print("[bad]kuch capture nahi hua — `ira voice-test --device N` se mic check kar.[/]")
+        raise typer.Exit(1)
+
+    cfg = miccfg.load()
+    cfg["threshold"] = round(miccfg.threshold_from(floor, speech), 4)
+    if pin and device is not None:
+        cfg["device"] = device
+    miccfg.save(cfg)
+    dev_s = f", device {device}" if (pin and device is not None) else ""
+    ui.ira_say(f"calibrate ho gaya — threshold {cfg['threshold']}, "
+               f"gain_target {cfg['gain_target']}{dev_s}.")
+    ui.info(f"saved → {miccfg.MIC_PATH}")
+
+
 @app.command("voice-setup")
 def voice_setup() -> None:
     """Download Piper TTS voices (one-time, online) + show voice stack status."""
