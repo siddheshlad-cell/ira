@@ -49,6 +49,7 @@ class RouterResult:
     slots: dict = field(default_factory=dict)
     via: str = "fast"               # "fast" | "llm" | "fallback"
     needs_confirm: bool = False
+    risky: bool = False             # mood-guard: warn+confirm when mood is low
     uses_llm: bool = False
 
 
@@ -67,7 +68,7 @@ def route(text: str, allow_llm: bool | None = None) -> RouterResult:
     if hit:
         intent, slots = hit
         return RouterResult(intent.name, slots, "fast",
-                            intent.needs_confirm, intent.uses_llm)
+                            intent.needs_confirm, intent.risky, intent.uses_llm)
 
     use_llm = _llm_enabled() if allow_llm is None else allow_llm
     if use_llm:
@@ -82,8 +83,9 @@ def route(text: str, allow_llm: bool | None = None) -> RouterResult:
                 meta = _meta(name)
                 return RouterResult(name, slots, "llm",
                                     meta.needs_confirm if meta else False,
+                                    meta.risky if meta else False,
                                     meta.uses_llm if meta else True)
         except Exception:
             pass  # Ollama down / parse error → degrade to chat, never crash
 
-    return RouterResult("chat", {"text": text}, "fallback", False, True)
+    return RouterResult("chat", {"text": text}, "fallback", uses_llm=True)

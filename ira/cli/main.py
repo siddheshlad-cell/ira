@@ -594,7 +594,14 @@ def do(
             raise typer.Exit(1)
         ui.stream_ira(assistant.respond([], text))
         return
-    if res.needs_confirm and not typer.confirm(f"pakka {res.intent}?"):
+    needs, prompt = res.needs_confirm, res.intent
+    if res.risky:  # mood-guard: warn before risky action when mood is low
+        from ..core import guard, mood
+        warn, reason = guard.assess(mood.latest())
+        if warn:
+            needs, prompt = True, f"{reason} — fir bhi {res.intent}"
+            ui.console.print(f"[warn]{reason}.[/]")
+    if needs and not typer.confirm(f"pakka {prompt}?"):
         ui.info("cancel kiya.")
         raise typer.Exit()
     if res.intent in {"reboot", "shutdown"}:

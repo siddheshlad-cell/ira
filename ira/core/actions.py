@@ -128,6 +128,36 @@ def _app_kill(slots: dict) -> str:
     return system.kill_app(slots.get("app", ""))
 
 
+def _git_push(slots: dict) -> str:
+    """git push a registered project. Always confirm + mood-guard upstream."""
+    import subprocess
+
+    from . import projects
+    name = (slots.get("project") or "").strip()
+    if name:
+        proj = projects.get(name)
+        if not proj:
+            return f"project '{name}' nahi mila. `ira project add` se jod."
+    else:
+        cands = [p for p in projects.list_all() if p.get("path")]
+        if len(cands) != 1:
+            return ("kaunsa project push karu? bol 'push kar <project>'."
+                    if cands else "koi project register nahi.")
+        proj = cands[0]
+    path = proj.get("path")
+    if not path:
+        return f"{proj['name']} ka path nahi pata."
+    try:
+        out = subprocess.run(["git", "-C", path, "push"], timeout=120,
+                             capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"push fail: {e}"
+    if out.returncode == 0:
+        return f"{proj['name']} push ho gaya."
+    tail = (out.stderr or out.stdout).strip().splitlines()
+    return f"{proj['name']} push fail: {tail[-1] if tail else 'unknown'}"
+
+
 def _stop(slots: dict) -> str:
     return "phir milte hai."
 
@@ -208,6 +238,7 @@ HANDLERS = {
     "shutdown": _power("shutdown"),
     "logout": _power("logout"),
     "app_kill": _app_kill,
+    "git_push": _git_push,
     "stop": _stop,
     "standup": _standup,
     "ask": _ask,

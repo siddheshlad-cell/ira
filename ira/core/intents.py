@@ -28,8 +28,9 @@ _LOW = re.compile(r"\b(low|halka|halki|baad me|kabhi bhi|chhota|chota)\b", re.I)
 class Intent:
     name: str
     pattern: re.Pattern
-    capture: Optional[str] = None      # "title" | "query" | "text" | None
-    needs_confirm: bool = False        # L1: all safe; flag exists for L2/L3 later
+    capture: Optional[str] = None      # "title" | "query" | "text" | "app" | None
+    needs_confirm: bool = False        # always confirm (system power, push, …)
+    risky: bool = False                # mood-guard: warn+confirm when mood is low
     uses_llm: bool = False             # handler needs Ollama (degrades if down)
     help: str = ""
 
@@ -50,6 +51,10 @@ INTENTS: list[Intent] = [
            _p(r"\b(task list|tasks?\s+(dikha|list|batao|bache|kaun)|"
               r"pending task|open task|kitne task)\b"),
            help="list open tasks"),
+    Intent("git_push",
+           _p(r"\b(git push|push kar(?:o|de| do)?|push to remote)\b"),
+           capture="project", needs_confirm=True, risky=True,
+           help="git push a project (rule 3.3 — always confirm)"),
     Intent("dictate",
            _p(r"\b(dictate|dictation|likhwa(?:o|na)?|bol kar likh|type karwa)\b"),
            help="dictation mode (speak → typed into focused window)"),
@@ -147,6 +152,8 @@ def extract_slots(intent: Intent, text: str, m: re.Match) -> dict:
         slots["text"] = _remainder(text, m)
     elif intent.capture == "app":
         slots["app"] = _remainder(text, m)
+    elif intent.capture == "project":
+        slots["project"] = _remainder(text, m) or None
     return slots
 
 

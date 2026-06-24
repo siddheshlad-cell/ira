@@ -96,7 +96,14 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
         _dictation_mode()
         return True
     if res.intent != "chat":
-        if res.needs_confirm and not _confirm_voice(res.intent):
+        needs, prompt = res.needs_confirm, res.intent
+        if res.risky:  # mood-guard: Ira's unique signal — warn when low
+            from ..core import guard, mood as mood_mod
+            warn, reason = guard.assess(mood_mod.latest())
+            if warn:
+                needs, prompt = True, f"{reason}, fir bhi {res.intent}"
+                ui.console.print(f"[warn]{reason}.[/]")
+        if needs and not _confirm_voice(prompt):
             ui.info("cancel kiya.")
             tts.speak("theek hai, cancel.")
             return True

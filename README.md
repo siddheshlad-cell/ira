@@ -67,6 +67,9 @@ fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash
 - **Power** — "lock", "suspend", "reboot", "shutdown", "logout", "<app> band karo".
   Risky actions **voice-confirm** maangte hai (haan/na); reboot/shutdown pe 5s
   cancel-window bhi. `ira do "..."` me typed confirm + Ctrl-C cancel.
+- **Mood-guard** — "push kar" jaise risky action pe agar mood/energy low ho
+  (Ira ke paas yeh signal hai) → pehle warn + extra confirm. Mood theek ho to
+  koi friction nahi. `git push` always confirm (rule 3.3).
 
 ## Data
 
