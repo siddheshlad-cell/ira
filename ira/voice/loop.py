@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 from ..cli import ui
-from ..core import assistant
+from ..core import actions, assistant, router
 from . import capture, denoise, stt, tts
 
 
 def _handle_turn(history: list[dict[str, str]]) -> bool:
-    """One hands-free turn (auto silence-stop). Returns False to end the loop."""
+    """One hands-free turn (auto silence-stop). Returns False to end the loop.
+
+    Each utterance is routed first: a command runs its action and speaks the
+    result; only conversational turns fall through to Ira's companion chat.
+    Command turns are kept out of `history` so the chat context stays clean.
+    """
     audio = capture.record_until_silence()
     if audio.size == 0:
         ui.info("kuch suna nahi — phir bol.")
@@ -18,8 +23,18 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
         ui.info("samajh nahi aaya, phir bol.")
         return True
     ui.console.print(f"[you]tu ›[/] {text}")
-    if text.lower().strip(" .!?") in {"bas", "ruk", "exit", "bye", "band karo"}:
+
+    res = router.route(text)
+    if res.intent == "stop":
+        tts.speak("phir milte hai.")
         return False
+    if res.intent != "chat":
+        ui.console.print(f"[muted]→ {res.intent}[/]")
+        out = actions.dispatch(res)
+        if out:
+            ui.ira_say(out)
+            tts.speak(out)
+        return True
 
     reply = ui.stream_ira(
         assistant.respond(history, text, fast=False, voice=True, source="voice")

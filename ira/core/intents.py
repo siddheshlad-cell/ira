@@ -1,0 +1,132 @@
+"""Intent registry for the voice/text router — pure stdlib, zero model load.
+
+This module is the *classification knowledge*: regex fast-paths + slot capture.
+It imports nothing heavy (only ``re``/``dataclasses``) so routing a command costs
+near-zero RAM — the LLM is touched only on a fast-path miss (see ``router.py``).
+Most intents (next/dash/mood/task/insights) resolve here and run on pure SQL, so
+they work without Ollama at all — ideal for a 2GB box.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Optional
+
+# Filler tokens trimmed from the edges of a captured slot (title/query/text).
+_FILLER = {
+    "ka", "ki", "ke", "ko", "kar", "karo", "kr", "de", "dede", "do", "le", "lo",
+    "me", "mein", "ye", "yeh", "wo", "ek", "zara", "please", "plz", "ira", "abhi",
+    "mujhe", "mera", "meri", "hai", "tha", "na", "to", "bhi",
+}
+
+# Priority keyword scan for task_add.
+_HIGH = re.compile(r"\b(high|urgent|zaroori|zaruri|important|jaldi|asap)\b", re.I)
+_LOW = re.compile(r"\b(low|halka|halki|baad me|kabhi bhi|chhota|chota)\b", re.I)
+
+
+@dataclass(frozen=True)
+class Intent:
+    name: str
+    pattern: re.Pattern
+    capture: Optional[str] = None      # "title" | "query" | "text" | None
+    needs_confirm: bool = False        # L1: all safe; flag exists for L2/L3 later
+    uses_llm: bool = False             # handler needs Ollama (degrades if down)
+    help: str = ""
+
+
+def _p(rx: str) -> re.Pattern:
+    return re.compile(rx, re.I)
+
+
+# Order = priority. First match wins, so slot-bearing/specific intents come first.
+INTENTS: list[Intent] = [
+    Intent("stop", _p(r"^\s*(bas|ruk|ruko|band karo|exit|quit|bye|chup)\s*[.!?]*$"),
+           help="end the voice loop"),
+    Intent("task_add",
+           _p(r"\b(task add|add task|naya task|task bana(?:o|de)?|task likh|"
+              r"yaad dila(?:de|do|na)?|reminder)\b"),
+           capture="title", help="add a task"),
+    Intent("task_list",
+           _p(r"\b(task list|tasks?\s+(dikha|list|batao|bache|kaun)|"
+              r"pending task|open task|kitne task)\b"),
+           help="list open tasks"),
+    Intent("next",
+           _p(r"\b(ab kya karu|kya karu|kya karna|aage kya|next kaam|kaam kya|"
+              r"what next|^next$)\b"),
+           help="what to do now"),
+    Intent("brief",
+           _p(r"\b(morning brief|subah ka brief|aaj ka brief|^brief)\b"),
+           uses_llm=True, help="morning brief"),
+    Intent("standup",
+           _p(r"\b(stand ?up|aaj kya hua|kya kiya|aaj kya kiya)\b"),
+           uses_llm=True, help="daily standup"),
+    Intent("dash",
+           _p(r"\b(dash(board)?|repo status|repos|git status|projects? status)\b"),
+           help="repo dashboard"),
+    Intent("insights",
+           _p(r"\b(insight|correlation|mood (kaam|project)|kis project)\b"),
+           help="mood-kaam correlation"),
+    Intent("mood",
+           _p(r"\b(mood|kaisa lag|kaisa chal|mera mann|emotion)\b"),
+           help="mood trend"),
+    Intent("review",
+           _p(r"\b(weekly review|hafte ka review|week ka review|^review)\b"),
+           uses_llm=True, help="weekly review"),
+    Intent("checkin",
+           _p(r"\b(check ?in|haal (pucho|poocho|le))\b"),
+           uses_llm=True, help="proactive check-in"),
+    Intent("journal",
+           _p(r"\b(journal|diary|note kar|likh (le|de|do)|likhna hai)\b"),
+           capture="text", uses_llm=True, help="journal an entry"),
+    Intent("ask",
+           _p(r"\b(yaad (hai|kar|tha|aata)|dhoondh|search|memory|pichl|"
+              r"kya bola|kya kaha)\b"),
+           capture="query", uses_llm=True, help="search memory"),
+]
+
+
+def _trim(s: str) -> str:
+    """Strip punctuation + filler tokens from both edges of a captured slot."""
+    toks = re.findall(r"[\w'-]+", s)
+    while toks and toks[0].lower() in _FILLER:
+        toks.pop(0)
+    while toks and toks[-1].lower() in _FILLER:
+        toks.pop()
+    return " ".join(toks).strip()
+
+
+def _remainder(text: str, m: re.Match) -> str:
+    """Text outside the trigger span — prefer the tail, fall back to the head."""
+    tail = _trim(text[m.end():])
+    if tail:
+        return tail
+    return _trim(text[: m.start()])
+
+
+def extract_slots(intent: Intent, text: str, m: re.Match) -> dict:
+    """Pull slot values for a fast-path match. Pure string work, no model."""
+    slots: dict = {}
+    if intent.capture == "title":
+        title = _remainder(text, m)
+        if _HIGH.search(text):
+            slots["priority"], title = "high", _HIGH.sub("", title)
+        elif _LOW.search(text):
+            slots["priority"], title = "low", _LOW.sub("", title)
+        else:
+            slots["priority"] = "med"
+        slots["title"] = _trim(title)
+        slots["project"] = None
+    elif intent.capture == "query":
+        slots["query"] = _remainder(text, m) or text.strip()
+    elif intent.capture == "text":
+        slots["text"] = _remainder(text, m)
+    return slots
+
+
+def match(text: str) -> Optional[tuple[Intent, dict]]:
+    """First fast-path hit → (intent, slots), else None (caller decides next)."""
+    for intent in INTENTS:
+        m = intent.pattern.search(text)
+        if m:
+            return intent, extract_slots(intent, text, m)
+    return None

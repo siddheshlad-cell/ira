@@ -1,0 +1,193 @@
+"""Intent handlers → short, speakable Hinglish replies.
+
+Every handler lazy-imports its core module, so dispatching one command pulls in
+only what that command needs. The SQL-backed handlers (next/dash/mood/task_*/
+insights/brief) touch no model at all — they run on a 2GB box with Ollama off.
+LLM-backed handlers degrade to a one-line hint when Ollama isn't up.
+"""
+from __future__ import annotations
+
+from .router import RouterResult
+
+_LLM_DOWN = "iske liye Ollama chahiye — abhi nahi chal raha. `ollama serve` start kar."
+
+
+def _llm_up() -> bool:
+    from . import llm
+    return llm.ping()
+
+
+# --- deterministic, model-free handlers -----------------------------------
+
+def _next(slots: dict) -> str:
+    from . import tasks
+    ranked, _m, mode = tasks.recommend()
+    if not ranked:
+        return "koi open task nahi. 🎉"
+    reason = ("energy kam — halka kaam pehle." if mode == "low"
+              else "energy theek — high-priority pehle.")
+    out = f"{reason} Pehle: {ranked[0]['title']}."
+    rest = ", ".join(r["title"] for r in ranked[1:])
+    return out + (f" Fir {rest}." if rest else "")
+
+
+def _dash(slots: dict) -> str:
+    from . import projects
+    rows = projects.list_all()
+    if not rows:
+        return "koi project register nahi. `ira project add` se jod."
+    dirty = [(p["name"], p["git"]["dirty_count"]) for p in rows
+             if p.get("git") and p["git"]["dirty_count"]]
+    if not dirty:
+        return f"{len(rows)} repo, sab clean. ✓"
+    parts = ", ".join(f"{n} pe {c}" for n, c in dirty)
+    return f"{len(rows)} repo me se {len(dirty)} dirty — {parts} uncommitted."
+
+
+def _mood(slots: dict) -> str:
+    from . import mood
+    m = mood.latest()
+    if not m:
+        return "abhi koi mood data nahi. `ira journal` se shuru kar."
+    return (f"mood {m['score']}/10, energy {m['energy']}/10 — "
+            f"{', '.join(m['emotions'])}.")
+
+
+def _task_list(slots: dict) -> str:
+    from . import tasks
+    rows = tasks.list_open()
+    if not rows:
+        return "koi open task nahi. 🎉"
+    head = "; ".join(f"{r['title']} ({r['priority']})" for r in rows[:5])
+    extra = f" +{len(rows) - 5} aur." if len(rows) > 5 else ""
+    return f"{len(rows)} open task: {head}.{extra}"
+
+
+def _task_add(slots: dict) -> str:
+    from . import tasks
+    title = (slots.get("title") or "").strip()
+    if not title:
+        return "task ka naam nahi mila — bol 'task add <kaam>'."
+    prio = slots.get("priority") or "med"
+    tid = tasks.add(title, slots.get("project"), prio)
+    return f"task #{tid} add kiya: {title} ({prio})."
+
+
+def _insights(slots: dict) -> str:
+    from . import insights
+    rows = insights.project_mood()
+    if not rows:
+        return "abhi correlation ke liye data kam hai — thoda use kar."
+    lo = rows[0]
+    if len(rows) < 2:
+        thin = " (data abhi thin)" if lo["thin"] else ""
+        return f"{lo['project']} pe mood {lo['avg_mood']}/10{thin}."
+    hi = rows[-1]
+    return (f"{lo['project']} pe mood sabse low ({lo['avg_mood']}/10), "
+            f"{hi['project']} pe high ({hi['avg_mood']}/10).")
+
+
+def _brief(slots: dict) -> str:
+    """Deterministic spoken brief — no LLM (cheap, works at 2GB)."""
+    from . import mood, projects, tasks
+    m = mood.latest()
+    dirty = sum(1 for p in projects.list_all()
+                if p.get("git") and p["git"]["dirty_count"])
+    ranked, _m, _mode = tasks.recommend()
+    bits = []
+    if m:
+        bits.append(f"mood {m['score']}/10, energy {m['energy']}/10")
+    bits.append(f"{dirty} repo dirty")
+    if ranked:
+        bits.append(f"pehle: {ranked[0]['title']}")
+    return " · ".join(bits) if bits else "aaj ke liye kuch khaas nahi."
+
+
+def _stop(slots: dict) -> str:
+    return "phir milte hai."
+
+
+# --- LLM-backed handlers (degrade gracefully) -----------------------------
+
+def _standup(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from . import standup
+    _d, text = standup.generate()
+    return text
+
+
+def _ask(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from . import llm, memory, translit
+    query = (slots.get("query") or "").strip()
+    if not query:
+        return "kya dhoondhu? bol."
+    hits = memory.recall(query, k=5)
+    if not hits:
+        return "memory me kuch relevant nahi mila."
+    context = "\n".join(
+        f"- ({h['type']}, {h['ts'][:10]}) {h['text'][:300]}" for h in hits)
+    prompt = (
+        "ROMAN-SCRIPT HINGLISH me jawab de (Latin letters, casual). Devanagari nahi.\n"
+        f'Siddhesh ka sawaal: "{query}"\n\n'
+        "Niche uski apni purani baatein hain — SIRF inhi ke aadhar pe jawab de, "
+        "agar nahi hai to saaf bol 'memory me ye nahi mila'. Invent mat kar.\n"
+        f"{context}\n\nChhota seedha jawab de."
+    )
+    answer = llm.chat([{"role": "user", "content": prompt}], fast=True,
+                      options={"temperature": 0.3})
+    return translit.to_roman(answer)
+
+
+def _journal(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from . import journal
+    text = (slots.get("text") or "").strip()
+    if not text:
+        return "journal me kya likhu? bol."
+    _id, m, reflection = journal.write(text)
+    return reflection
+
+
+def _checkin(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from . import checkin
+    return checkin.opener()
+
+
+def _review(slots: dict) -> str:
+    if not _llm_up():
+        return _LLM_DOWN
+    from . import review
+    _path, text = review.generate(7)
+    return text
+
+
+HANDLERS = {
+    "next": _next,
+    "dash": _dash,
+    "mood": _mood,
+    "task_list": _task_list,
+    "task_add": _task_add,
+    "insights": _insights,
+    "brief": _brief,
+    "stop": _stop,
+    "standup": _standup,
+    "ask": _ask,
+    "journal": _journal,
+    "checkin": _checkin,
+    "review": _review,
+}
+
+
+def dispatch(result: RouterResult) -> str | None:
+    """Run the handler for a routed intent. Returns spoken text, or None for
+    `chat` (the caller should fall through to the conversational path)."""
+    if result.intent == "chat":
+        return None
+    fn = HANDLERS.get(result.intent)
+    return fn(result.slots) if fn else None

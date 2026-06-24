@@ -47,7 +47,19 @@ ira standup              # auto daily standup (git + work + mood-aware next step
 ira insights             # mood ↔ kaam: kis project pe mood low/high rehta hai
 ira review [--days 7]    # weekly Hinglish review → saved markdown (uses 7b by default)
 ira brief                # morning brief: mood + dash + next + standup, ek jagah
+ira do "ab kya karu"     # intent-router: ek command classify + run (mic ke bina test)
 ```
+
+## Voice intent-router
+
+`ira voice` har utterance ko pehle **route** karta hai: command (`next`, `dash`,
+`mood`, `task add ...`, `standup`, `brief`, `journal ...`, `yaad hai ...`, `bas`)
+ko uska action chalta hai + bola jaata hai; baaki conversational turn companion
+chat me jaata hai. `ira do "..."` se mic ke bina test/use kar.
+
+Classification **fast-path regex** se hoti hai — koi model load nahi. Sirf
+fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash`/
+`mood`/`task`/`insights`/`brief` toh pure SQLite pe chalte hai — Ollama ke bina bhi.
 
 ## Data
 
@@ -69,6 +81,18 @@ IRA_REVIEW_MODEL=qwen2.5:3b-instruct ira review          # lighter weekly review
 `ira review` already defaults to the 7B (loads only for that call, then unloads).
 Pair with the Ollama service env for the full low-RAM setup:
 `OLLAMA_KEEP_ALIVE=30s`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`.
+
+### 2GB profile (router-only, no LLM)
+
+The intent-router needs no model, so command-driven use runs in ~2GB:
+
+```bash
+IRA_ROUTER_LLM=0 IRA_WHISPER_MODEL=tiny ira voice   # regex routing + tiny STT
+IRA_ROUTER_LLM=0 ira do "ab kya karu"                # instant, zero model load
+```
+
+Fast-path commands answer from SQLite alone; the 3B model loads only when you
+actually chat/journal/standup. `IRA_WHISPER_MODEL=tiny` (~75MB) keeps STT light.
 
 ## Tests
 

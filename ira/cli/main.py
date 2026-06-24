@@ -574,6 +574,32 @@ def next_() -> None:
 
 
 @app.command()
+def do(
+    text: str = typer.Argument(..., help="Bola/likha command — router intent pe bhejta hai."),
+    llm_fallback: bool = typer.Option(
+        True, "--llm-fallback/--no-llm",
+        help="Fast-path miss pe LLM se classify kare (2GB: --no-llm)."),
+) -> None:
+    """Route a command through the intent-router (mic ke bina test/use)."""
+    from ..core import actions, assistant, router
+
+    db.init_db()
+    res = router.route(text, allow_llm=llm_fallback)
+    ui.console.print(f"[muted]→ {res.intent} ({res.via})"
+                     + (f" {res.slots}" if res.slots else "") + "[/]")
+    if res.intent == "chat":
+        from ..core import llm
+        if not llm.ping():
+            ui.console.print("[bad]Ollama nahi chal raha.[/] (chat ke liye chahiye)")
+            raise typer.Exit(1)
+        ui.stream_ira(assistant.respond([], text))
+        return
+    out = actions.dispatch(res)
+    if out:
+        ui.ira_say(out)
+
+
+@app.command()
 def ask(
     query: str = typer.Argument(..., help="Kya dhoondhna hai memory me."),
     k: int = typer.Option(5, "-k", help="Kitne past entries pull kare."),

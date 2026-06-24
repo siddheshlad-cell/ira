@@ -25,8 +25,9 @@ class Models:
 
 @dataclass(frozen=True)
 class Voice:
-    whisper_model: str = "base"       # faster-whisper size (low-RAM; "small" = better)
-    whisper_compute: str = "int8"     # CPU-friendly
+    # faster-whisper size — env-overridable for tight RAM ("tiny" ~75MB for 2GB).
+    whisper_model: str = os.environ.get("IRA_WHISPER_MODEL", "base")
+    whisper_compute: str = os.environ.get("IRA_WHISPER_COMPUTE", "int8")
     language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
     # Priming prompt biases Whisper to emit Roman-script Hinglish (not Devanagari).
     # Generic mood/work vocab — no rare words (those leak into transcripts).
