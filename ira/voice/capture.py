@@ -119,7 +119,17 @@ def record_until_silence(
 
     if not started or not chunks:
         return np.zeros(0, dtype=np.float32)
-    return _resample_16k(np.concatenate(chunks).flatten(), sr)
+    audio = _resample_16k(np.concatenate(chunks).flatten(), sr)
+    # Opt-in ML gate: reject noise-only clips (better than RMS for whisper).
+    # Any failure (model missing, onnx error) → keep audio (RMS already gated).
+    try:
+        if miccfg.load().get("use_silero") and audio.size:
+            from . import vad
+            if vad.available() and not vad.has_speech(audio):
+                return np.zeros(0, dtype=np.float32)
+    except Exception:
+        pass
+    return audio
 
 
 def record_seconds(seconds: float, device: int | None = None) -> np.ndarray:

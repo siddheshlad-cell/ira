@@ -309,6 +309,7 @@ def voice_test(
 def mic_cal(
     device: Optional[int] = typer.Option(None, "--device", "-d", help="Input device index (headset)."),
     pin: bool = typer.Option(True, help="Pin this device in calibration."),
+    silero: bool = typer.Option(False, "--silero", help="Enable ML VAD (downloads ~2MB model)."),
 ) -> None:
     """Calibrate the mic for quiet/whisper office speech (VAD threshold + gain)."""
     import time
@@ -349,6 +350,13 @@ def mic_cal(
     cfg["threshold"] = round(miccfg.threshold_from(floor, speech), 4)
     if pin and device is not None:
         cfg["device"] = device
+    if silero:
+        from ..voice import vad
+        if vad.available() or vad.download():
+            cfg["use_silero"] = True
+            ui.info("silero ML VAD on (whisper-friendly).")
+        else:
+            ui.console.print("[warn]silero model download fail — RMS VAD hi rahega.[/]")
     miccfg.save(cfg)
     dev_s = f", device {device}" if (pin and device is not None) else ""
     ui.ira_say(f"calibrate ho gaya — threshold {cfg['threshold']}, "
@@ -384,6 +392,13 @@ def voice_setup() -> None:
                 raise typer.Exit(1)
         ui.info(f"✓ {name}")
     ui.info(f"piper voices → {tts.PIPER_DIR}")
+
+    from ..voice import vad
+    if vad.available():
+        ui.info("✓ silero VAD model already present")
+    else:
+        ui.info("downloading silero VAD model (~2MB) ...")
+        ui.info("✓ silero VAD" if vad.download() else "[warn]silero download fail (optional)")
 
 
 @app.command()

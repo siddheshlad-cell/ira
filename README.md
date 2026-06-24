@@ -83,6 +83,27 @@ fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash
   CRM-NM targets** (rule 8.2); baaki sab refuse. Output `~/Logs/crm-nm/` me.
   Confirm-gated (noisy). Snippets/apps allowlist: `~/.config/ira/*.toml`.
 
+## Quiet / office speech
+
+Dheere ya whisper bolne ke liye tuned — soft speech ab silently drop nahi hoti:
+
+- **`ira mic-cal`** — teri ambient noise + soft/whisper awaaz measure karke
+  per-user VAD threshold + gain set karta hai (`~/.config/ira/mic.toml`). Headset
+  pin: `ira mic-cal -d <device>`. ML VAD: `ira mic-cal --silero`.
+- **No hard floor + auto-gain** — capture ab calibrated threshold pe trigger hota
+  (purana `0.035` floor soft speech ko ignore kar deta tha); STT se pehle audio
+  normalize hoti hai. Whisper params bhi faint-speech ke liye loosened.
+- **Silero VAD** (opt-in, onnxruntime, ~2MB, no torch) — whisper ko energy-VAD se
+  behtar detect karta; noise-only clips reject. RMS fallback hamesha on.
+- **Low-confidence feedback** — saaf na suna to Ira "thoda paas/clear bol" bolti
+  hai, silently fail nahi hoti.
+- **System clean-mic** — `audio/99-ira-clean-mic.conf` PipeWire webrtc
+  noise-suppression virtual mic ("ira_clean_mic") banata hai (AC/chatter/keyboard
+  har app se pehle hata de, zero install). Apply steps file me. Phir
+  `ira mic-cal -d <ira_clean_mic>` se pin kar.
+
+Best results: **wired near-mouth headset** + `ira mic-cal` + clean-mic.
+
 ## Data
 
 - DB: `~/.local/share/ira/ira.db`
