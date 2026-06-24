@@ -76,6 +76,12 @@ fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash
   Dirs: `IRA_CRM_FLUTTER_DIR`, `IRA_BUILDS_DIR`.
 - **Auto work-log** — "aaj ka log bana" → din ke git+tasks se professional
   English daily log `~/Logs/prompts/YYYY/MM/DD/HH-MM_*.md` (§10 template).
+- **Desktop** — media ("agla gaana"), volume ("awaaz badha"), brightness,
+  clipboard read/copy/paste, snippets ("signature daal" → `wtype`), system
+  status ("kya chal raha hai"), ollama unload ("ram free kar").
+- **Scoped pentest** — "nmap chala bacrm.shreenm.com pe" → **sirf authorized
+  CRM-NM targets** (rule 8.2); baaki sab refuse. Output `~/Logs/crm-nm/` me.
+  Confirm-gated (noisy). Snippets/apps allowlist: `~/.config/ira/*.toml`.
 
 ## Data
 

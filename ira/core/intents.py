@@ -66,6 +66,34 @@ INTENTS: list[Intent] = [
     Intent("dictate",
            _p(r"\b(dictate|dictation|likhwa(?:o|na)?|bol kar likh|type karwa)\b"),
            help="dictation mode (speak → typed into focused window)"),
+    # --- slice-5 desktop/media/pentest (before app_open: media beats "chalu kar")
+    Intent("scan",
+           _p(r"\b(nmap|nikto|sqlmap|whatweb|scan kar(?:o|do)?)\b"),
+           capture="raw", needs_confirm=True,
+           help="scoped pentest scan (authorized CRM-NM targets only)"),
+    Intent("media",
+           _p(r"\b(gaana|gana|song|music|track|playerctl|play|pause|resume|"
+              r"next song|previous song)\b"),
+           capture="raw", help="media play/pause/next/prev"),
+    Intent("volume",
+           _p(r"\b(volume|awaaz|aawaz|sound|mute|unmute)\b"),
+           capture="raw", help="volume up/down/mute"),
+    Intent("brightness",
+           _p(r"\b(brightness|screen bright|dim kar|ujala|roshni)\b"),
+           capture="raw", help="screen brightness"),
+    Intent("clipboard",
+           _p(r"\b(clipboard|copy kar(?:o|do)?|paste kar(?:o|do)?)\b"),
+           capture="raw", help="clipboard read/copy/paste"),
+    Intent("snippet",
+           _p(r"\b(snippet|signature|email daal|email type|template daal)\b"),
+           capture="raw", help="type a canned snippet (wtype)"),
+    Intent("status",
+           _p(r"\b(system status|kya chal raha|kitni ram|ram kitni|"
+              r"memory kitni|battery|cpu load|disk space)\b"),
+           help="system status (ram/load/disk/battery)"),
+    Intent("ollama_stop",
+           _p(r"\b(ollama band|model unload|unload model|ram free|model band)\b"),
+           help="unload ollama models to free RAM"),
     Intent("app_open",
            _p(r"\b(kholo|khol (do|de|do na)|open kar|launch kar|chalu kar(?:o|de)?)\b"),
            capture="app", help="launch an allowlisted app"),
@@ -165,6 +193,8 @@ def extract_slots(intent: Intent, text: str, m: re.Match) -> dict:
     elif intent.capture == "version":
         v = re.search(r"\d+\.\d+(?:\.\d+)?", text)
         slots["version"] = v.group(0) if v else None
+    elif intent.capture == "raw":
+        slots["raw"] = text
     return slots
 
 

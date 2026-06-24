@@ -158,6 +158,53 @@ def _git_push(slots: dict) -> str:
     return f"{proj['name']} push fail: {tail[-1] if tail else 'unknown'}"
 
 
+def _media(slots: dict) -> str:
+    from . import desktop
+    return desktop.media(slots.get("raw", ""))
+
+
+def _volume(slots: dict) -> str:
+    from . import desktop
+    return desktop.volume(slots.get("raw", ""))
+
+
+def _brightness(slots: dict) -> str:
+    from . import desktop
+    return desktop.brightness(slots.get("raw", ""))
+
+
+def _clipboard(slots: dict) -> str:
+    from . import desktop
+    return desktop.clipboard(slots.get("raw", ""))
+
+
+def _status(slots: dict) -> str:
+    from . import desktop
+    return desktop.status()
+
+
+def _ollama_stop(slots: dict) -> str:
+    from . import desktop
+    return desktop.ollama_stop()
+
+
+def _snippet(slots: dict) -> str:
+    from . import snippets
+    text = snippets.resolve(slots.get("raw", ""))
+    if not text:
+        return "wo snippet nahi mila — `~/.config/ira/snippets.toml` me dekh."
+    text = text.replace("\\n", "\n")
+    from ..voice import typing as vtype
+    if vtype.type_text(text):
+        return "snippet type kar diya."
+    return text  # wtype missing → at least show it
+
+
+def _scan(slots: dict) -> str:
+    from . import pentest
+    return pentest.scan(slots.get("raw", ""))
+
+
 def _stop(slots: dict) -> str:
     return "phir milte hai."
 
@@ -269,6 +316,14 @@ HANDLERS = {
     "logout": _power("logout"),
     "app_kill": _app_kill,
     "git_push": _git_push,
+    "media": _media,
+    "volume": _volume,
+    "brightness": _brightness,
+    "clipboard": _clipboard,
+    "status": _status,
+    "ollama_stop": _ollama_stop,
+    "snippet": _snippet,
+    "scan": _scan,
     "stop": _stop,
     "standup": _standup,
     "ask": _ask,
