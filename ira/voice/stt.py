@@ -56,6 +56,8 @@ def transcribe_conf(audio: np.ndarray) -> tuple[str, dict]:
         no_speech_threshold=0.7,           # less eager to call faint audio silence
         log_prob_threshold=-1.5,           # keep lower-confidence soft speech
         condition_on_previous_text=False,  # short turns; avoid drift
+        no_repeat_ngram_size=3,            # kill "aap ki aakor aap ki aakor" loops
+        repetition_penalty=1.15,           # discourage repeats on soft audio
     )
     segs = list(segments)
     text = " ".join(s.text.strip() for s in segs).strip()

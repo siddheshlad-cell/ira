@@ -14,11 +14,15 @@ from ..core import miccfg
 from ..core.config import settings
 
 
-def _resolve_device(device: int | None) -> int | None:
-    """Explicit arg wins; else the calibrated pin (-1 → system default)."""
+def _resolve_device(device):
+    """Explicit arg wins; else the calibrated pin. A string is a device NAME
+    (e.g. "pipewire") — stable across PortAudio index reshuffles. -1/None →
+    system default; any other int is a (volatile) device index."""
     if device is not None:
         return device
     d = miccfg.load().get("device", -1)
+    if isinstance(d, str) and d.strip():
+        return d
     return None if d in (-1, None) else int(d)
 
 
@@ -91,15 +95,24 @@ def record_until_silence(
         for _ in range(int(0.4 / 0.03)):
             d, _o = stream.read(block)
             floor_rms.append(float(np.sqrt(np.mean(d**2))) if d.size else 0.0)
-        floor = float(np.median(floor_rms)) if floor_rms else 0.0
+        # min (not median): a transient noise/word during the short calibration
+        # window must not inflate the floor and lock out quiet speech.
+        floor = float(np.min(floor_rms)) if floor_rms else 0.0
         # Calibrated personal threshold, but never below live ambient*2 (noise).
         thresh = max(cfg_thresh, floor * 2.0)  # speech must clear this
+
+        import os
+        debug = os.environ.get("IRA_VAD_DEBUG")
+        if debug:
+            print(f"[vad] device={device!r} sr={sr} floor={floor:.4f} "
+                  f"cfg_thresh={cfg_thresh} thresh={thresh:.4f}", flush=True)
 
         print("🎙  bol...", flush=True)
         chunks: list[np.ndarray] = []
         started = False
         silence = 0.0
         elapsed = 0.0
+        max_rms = 0.0
         while elapsed < max_seconds:
             d, _o = stream.read(block)
             d = d.flatten()
@@ -107,6 +120,7 @@ def record_until_silence(
             dt = len(d) / sr
             elapsed += dt
             rms = float(np.sqrt(np.mean(d**2))) if d.size else 0.0
+            max_rms = max(max_rms, rms)
             if rms > thresh:
                 started = True
                 silence = 0.0
@@ -116,6 +130,9 @@ def record_until_silence(
                     break
             elif elapsed >= start_timeout:
                 break  # no speech at all
+        if debug:
+            print(f"[vad] started={started} max_rms={max_rms:.4f} "
+                  f"elapsed={elapsed:.1f}s", flush=True)
 
     if not started or not chunks:
         return np.zeros(0, dtype=np.float32)

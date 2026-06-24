@@ -38,6 +38,8 @@ def save(cfg: dict) -> None:
         v = cfg.get(k, DEFAULTS[k])
         if isinstance(v, bool):
             v = "true" if v else "false"
+        elif isinstance(v, str):
+            v = f'"{v}"'  # device may be a name like "pipewire" — quote it
         lines.append(f"{k} = {v}")
     MIC_PATH.write_text("\n".join(lines) + "\n")
 
