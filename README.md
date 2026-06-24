@@ -61,6 +61,13 @@ Classification **fast-path regex** se hoti hai — koi model load nahi. Sirf
 fast-path miss pe LLM fallback (set `IRA_ROUTER_LLM=0` to disable). `next`/`dash`/
 `mood`/`task`/`insights`/`brief` toh pure SQLite pe chalte hai — Ollama ke bina bhi.
 
+**System control (KDE Wayland, no model):**
+- **Dictation** — "dictate" bol → focused window me type (`wtype`); "bas" se nikal.
+- **App launch** — "browser kholo" → editable allowlist (`~/.config/ira/apps.toml`).
+- **Power** — "lock", "suspend", "reboot", "shutdown", "logout", "<app> band karo".
+  Risky actions **voice-confirm** maangte hai (haan/na); reboot/shutdown pe 5s
+  cancel-window bhi. `ira do "..."` me typed confirm + Ctrl-C cancel.
+
 ## Data
 
 - DB: `~/.local/share/ira/ira.db`

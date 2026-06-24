@@ -27,6 +27,21 @@ def _confirm_voice(label: str) -> bool:
     return confirm.is_yes(ans)
 
 
+def _cancel_window(label: str, secs: int = 5) -> bool:
+    """Countdown before an irreversible action. Ctrl-C aborts. True = proceed."""
+    import time
+
+    ui.console.print(f"[warn]{label} {secs}s me… Ctrl-C se cancel.[/]")
+    tts.speak(f"{label} {secs} second me. cancel karna ho to ruk.")
+    try:
+        for i in range(secs, 0, -1):
+            ui.console.print(f"[muted]{i}...[/]")
+            time.sleep(1)
+    except KeyboardInterrupt:
+        return False
+    return True
+
+
 def _dictation_mode() -> None:
     """Speak → type into the focused window until an end word is heard."""
     import time
@@ -84,6 +99,10 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
         if res.needs_confirm and not _confirm_voice(res.intent):
             ui.info("cancel kiya.")
             tts.speak("theek hai, cancel.")
+            return True
+        if res.intent in {"reboot", "shutdown"} and not _cancel_window(res.intent):
+            ui.info("cancel kiya.")
+            tts.speak("cancel.")
             return True
         ui.console.print(f"[muted]→ {res.intent}[/]")
         out = actions.dispatch(res)

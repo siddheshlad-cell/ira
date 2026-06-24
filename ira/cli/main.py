@@ -594,6 +594,19 @@ def do(
             raise typer.Exit(1)
         ui.stream_ira(assistant.respond([], text))
         return
+    if res.needs_confirm and not typer.confirm(f"pakka {res.intent}?"):
+        ui.info("cancel kiya.")
+        raise typer.Exit()
+    if res.intent in {"reboot", "shutdown"}:
+        import time
+        ui.console.print(f"[warn]{res.intent} 5s me… Ctrl-C se cancel.[/]")
+        try:
+            for i in range(5, 0, -1):
+                ui.console.print(f"[muted]{i}...[/]")
+                time.sleep(1)
+        except KeyboardInterrupt:
+            ui.info("cancel kiya.")
+            raise typer.Exit()
     out = actions.dispatch(res)
     if out:
         ui.ira_say(out)

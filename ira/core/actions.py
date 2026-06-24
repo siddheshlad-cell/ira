@@ -116,6 +116,18 @@ def _dictate(slots: dict) -> str:
     return "dictation sirf voice mode me — `ira voice` me 'dictate' bol."
 
 
+def _power(action: str):
+    def handler(slots: dict) -> str:
+        from . import system
+        return system.run(action)
+    return handler
+
+
+def _app_kill(slots: dict) -> str:
+    from . import system
+    return system.kill_app(slots.get("app", ""))
+
+
 def _stop(slots: dict) -> str:
     return "phir milte hai."
 
@@ -190,6 +202,12 @@ HANDLERS = {
     "brief": _brief,
     "app_open": _app_open,
     "dictate": _dictate,
+    "lock": _power("lock"),
+    "suspend": _power("suspend"),
+    "reboot": _power("reboot"),
+    "shutdown": _power("shutdown"),
+    "logout": _power("logout"),
+    "app_kill": _app_kill,
     "stop": _stop,
     "standup": _standup,
     "ask": _ask,

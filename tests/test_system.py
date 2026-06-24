@@ -1,6 +1,6 @@
 """Slice-1 L2: confirm parser, app allowlist resolve, dictation transform,
 and app_open/dictate routing. All deterministic — no mic, no Ollama."""
-from ira.core import apps, confirm, intents
+from ira.core import apps, confirm, intents, system
 from ira.core import router
 from ira.voice import typing as vtype
 
@@ -62,3 +62,46 @@ def test_dictate_classifies():
 
 def test_app_open_does_not_grab_task_add():
     assert r("task add roti laana").intent == "task_add"
+
+
+# --- system power: routing + confirm gating (no execution) ----------------
+
+def test_power_intents_classify():
+    cases = {
+        "screen lock karo": "lock",
+        "suspend kar do": "suspend",
+        "reboot karo": "reboot",
+        "restart computer": "reboot",
+        "shutdown karo": "shutdown",
+        "logout karo": "logout",
+    }
+    for text, intent in cases.items():
+        assert r(text).intent == intent, text
+
+
+def test_app_kill_captures_app():
+    res = r("chrome band karo")
+    assert res.intent == "app_kill"
+    assert res.slots["app"] == "chrome"
+
+
+def test_risky_actions_need_confirm():
+    for text in ("shutdown karo", "reboot karo", "logout karo",
+                 "suspend kar do", "chrome band karo"):
+        assert r(text).needs_confirm, text
+
+
+def test_lock_is_not_confirm_gated():
+    assert not r("screen lock karo").needs_confirm
+
+
+def test_power_action_map_complete():
+    for a in ("lock", "suspend", "reboot", "shutdown", "logout"):
+        assert system._ACTIONS.get(a), a
+
+
+def test_kill_target_resolution():
+    table = {"browser": "firefox", "code": "code"}
+    assert system._target("browser", table) == "firefox"
+    assert system._target("foobar", table) == "foobar"   # literal fallback
+    assert system._target("", table) is None
