@@ -33,7 +33,8 @@ def chat_stream(
     `options` passes Ollama sampling params (e.g. {'temperature': 0.4})."""
     model = model or (settings.models.fast if fast else settings.models.deep)
     full = [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
-    for chunk in _client.chat(model=model, messages=full, stream=True, options=options):
+    for chunk in _client.chat(model=model, messages=full, stream=True,
+                              options=options, keep_alive=settings.models.keep_alive):
         yield chunk["message"]["content"]
 
 
@@ -52,13 +53,15 @@ def structured(prompt: str, schema: dict[str, Any], fast: bool = True) -> dict[s
         messages=[{"role": "user", "content": prompt}],
         format=schema,
         options={"temperature": 0},
+        keep_alive=settings.models.keep_alive,
     )
     return json.loads(resp["message"]["content"])
 
 
 def embed(text: str) -> list[float]:
     """Embedding vector for semantic recall."""
-    resp = _client.embeddings(model=settings.models.embed, prompt=text)
+    resp = _client.embeddings(model=settings.models.embed, prompt=text,
+                              keep_alive=settings.models.keep_alive)
     return list(resp["embedding"])
 
 

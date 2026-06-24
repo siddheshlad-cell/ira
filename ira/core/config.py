@@ -12,21 +12,34 @@ CACHE_DIR = Path(os.environ.get("IRA_CACHE_DIR", Path.home() / ".cache/ira"))
 
 DB_PATH = DATA_DIR / "ira.db"
 
+# Low-RAM profile (IRA_LOW_RAM=1): pick a 1.5B brain + tiny Whisper + immediate
+# model unload so the whole assistant fits a ~2GB box. Ira's own process is
+# tiny (~33MB command path); the LLM is the only heavy resident, so we shrink it
+# and free it right after each call. Per-knob env vars still override.
+LOW_RAM = os.environ.get("IRA_LOW_RAM", "") not in ("", "0", "false", "no")
+
+_DEFAULT_LLM = "qwen2.5:1.5b-instruct" if LOW_RAM else "qwen2.5:3b-instruct"
+
 
 @dataclass(frozen=True)
 class Models:
     # Two-tier brain: deep (text/reflection) vs fast (voice/quick).
-    # Low-RAM profile: deep collapsed onto 3b so the 7b (~5GB) never loads.
-    deep: str = os.environ.get("IRA_DEEP_MODEL", "qwen2.5:3b-instruct")
-    fast: str = os.environ.get("IRA_FAST_MODEL", "qwen2.5:3b-instruct")
+    # Collapsed onto one model so a second never loads alongside it.
+    deep: str = os.environ.get("IRA_DEEP_MODEL", _DEFAULT_LLM)
+    fast: str = os.environ.get("IRA_FAST_MODEL", _DEFAULT_LLM)
     embed: str = "nomic-embed-text"
     embed_dim: int = 768  # nomic-embed-text output dim
+    # How long Ollama keeps a model resident after a call. Low-RAM → "0"
+    # (unload immediately, freeing ~1GB between uses).
+    keep_alive: str = os.environ.get("IRA_OLLAMA_KEEP_ALIVE",
+                                     "0" if LOW_RAM else "5m")
 
 
 @dataclass(frozen=True)
 class Voice:
-    # faster-whisper size — env-overridable for tight RAM ("tiny" ~75MB for 2GB).
-    whisper_model: str = os.environ.get("IRA_WHISPER_MODEL", "base")
+    # faster-whisper size — "tiny" (~75MB) under low-RAM, else "base".
+    whisper_model: str = os.environ.get("IRA_WHISPER_MODEL",
+                                        "tiny" if LOW_RAM else "base")
     whisper_compute: str = os.environ.get("IRA_WHISPER_COMPUTE", "int8")
     language: str = "hi"              # Hinglish leans hi; whisper auto-detects too
     # Priming prompt biases Whisper to emit Roman-script Hinglish (not Devanagari).

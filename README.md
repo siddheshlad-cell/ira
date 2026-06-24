@@ -125,17 +125,31 @@ IRA_REVIEW_MODEL=qwen2.5:3b-instruct ira review          # lighter weekly review
 Pair with the Ollama service env for the full low-RAM setup:
 `OLLAMA_KEEP_ALIVE=30s`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`.
 
-### 2GB profile (router-only, no LLM)
+### 2GB profile — `IRA_LOW_RAM=1`
 
-The intent-router needs no model, so command-driven use runs in ~2GB:
+One flag flips the whole stack to fit a ~2GB box: a 1.5B brain, tiny Whisper,
+and immediate model unload after every call.
 
 ```bash
-IRA_ROUTER_LLM=0 IRA_WHISPER_MODEL=tiny ira voice   # regex routing + tiny STT
-IRA_ROUTER_LLM=0 ira do "ab kya karu"                # instant, zero model load
+ollama pull qwen2.5:1.5b-instruct        # one-time (~1GB)
+IRA_LOW_RAM=1 ira voice                  # 1.5b + whisper-tiny + keep_alive=0
+IRA_LOW_RAM=1 ira chat                   # same, text
 ```
 
-Fast-path commands answer from SQLite alone; the 3B model loads only when you
-actually chat/journal/standup. `IRA_WHISPER_MODEL=tiny` (~75MB) keeps STT light.
+Measured footprint (this is the whole point — Ira's own process is tiny; the
+LLM is the only heavy resident, and `keep_alive=0` frees it the instant a call
+ends):
+
+| Mode | Peak RAM |
+|---|---|
+| Command / voice-command (no LLM) | ~33–250 MB + Ollama idle ~60 MB |
+| Text chat / journal (LLM call) | ~1.2 GB |
+| Voice chat (whisper-tiny + 1.5b) | ~1.35 GB |
+
+Between LLM calls the model unloads (Ollama drops to ~60 MB), so idle/command
+use barely registers. Per-knob overrides still apply: `IRA_DEEP_MODEL`,
+`IRA_FAST_MODEL`, `IRA_WHISPER_MODEL`, `IRA_OLLAMA_KEEP_ALIVE`. For a pure
+no-LLM command box, add `IRA_ROUTER_LLM=0` (regex routing only).
 
 ## Tests
 
