@@ -50,6 +50,12 @@ INTENTS: list[Intent] = [
            _p(r"\b(task list|tasks?\s+(dikha|list|batao|bache|kaun)|"
               r"pending task|open task|kitne task)\b"),
            help="list open tasks"),
+    Intent("dictate",
+           _p(r"\b(dictate|dictation|likhwa(?:o|na)?|bol kar likh|type karwa)\b"),
+           help="dictation mode (speak → typed into focused window)"),
+    Intent("app_open",
+           _p(r"\b(kholo|khol (do|de|do na)|open kar|launch kar|chalu kar(?:o|de)?)\b"),
+           capture="app", help="launch an allowlisted app"),
     Intent("next",
            _p(r"\b(ab kya karu|kya karu|kya karna|aage kya|next kaam|kaam kya|"
               r"what next|^next$)\b"),
@@ -120,6 +126,8 @@ def extract_slots(intent: Intent, text: str, m: re.Match) -> dict:
         slots["query"] = _remainder(text, m) or text.strip()
     elif intent.capture == "text":
         slots["text"] = _remainder(text, m)
+    elif intent.capture == "app":
+        slots["app"] = _remainder(text, m)
     return slots
 
 

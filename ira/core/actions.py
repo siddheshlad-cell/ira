@@ -103,6 +103,19 @@ def _brief(slots: dict) -> str:
     return " · ".join(bits) if bits else "aaj ke liye kuch khaas nahi."
 
 
+def _app_open(slots: dict) -> str:
+    from . import apps
+    name = (slots.get("app") or "").strip()
+    if not name:
+        return "kaunsa app? bol '<app> kholo'."
+    return apps.launch(name)
+
+
+def _dictate(slots: dict) -> str:
+    # Real dictation is a voice-loop sub-mode; here (text/`ira do`) just guide.
+    return "dictation sirf voice mode me — `ira voice` me 'dictate' bol."
+
+
 def _stop(slots: dict) -> str:
     return "phir milte hai."
 
@@ -175,6 +188,8 @@ HANDLERS = {
     "task_add": _task_add,
     "insights": _insights,
     "brief": _brief,
+    "app_open": _app_open,
+    "dictate": _dictate,
     "stop": _stop,
     "standup": _standup,
     "ask": _ask,

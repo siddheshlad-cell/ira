@@ -2,8 +2,57 @@
 from __future__ import annotations
 
 from ..cli import ui
-from ..core import actions, assistant, router
+from ..core import actions, assistant, confirm, router
 from . import capture, denoise, stt, tts
+from . import typing as vtype
+
+_DICTATE_END = {"bas", "ruk", "stop", "stop dictation", "band karo",
+                "dictation band", "khatam"}
+
+
+def _listen() -> str:
+    """Record one utterance → denoised STT text (empty if nothing heard)."""
+    audio = capture.record_until_silence()
+    if audio.size == 0:
+        return ""
+    return stt.transcribe(denoise.reduce(audio))
+
+
+def _confirm_voice(label: str) -> bool:
+    """Ask + listen for an explicit yes. Anything else = no (safe default)."""
+    ui.console.print(f"[warn]confirm:[/] {label}? 'haan' ya 'na' bol.")
+    tts.speak(f"pakka {label}? haan ya na bol.")
+    ans = _listen()
+    ui.console.print(f"[you]tu ›[/] {ans}")
+    return confirm.is_yes(ans)
+
+
+def _dictation_mode() -> None:
+    """Speak → type into the focused window until an end word is heard."""
+    import time
+
+    if not vtype.available():
+        ui.console.print("[bad]wtype nahi mila — dictation ke liye chahiye.[/]")
+        tts.speak("dictation ke liye wtype chahiye.")
+        return
+    ui.info("dictation ON — focused window me type hoga. 'bas'/'stop' se nikal. "
+            "Target window 2s me focus kar le...")
+    tts.speak("dictation on. target window khol le. bol.")
+    time.sleep(2)  # let the user alt-tab to the real target window
+    while True:
+        try:
+            text = _listen()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if not text:
+            continue
+        if text.lower().strip(" .!?") in _DICTATE_END:
+            break
+        out = vtype.transform(text)
+        if out and vtype.type_text(out + " "):
+            ui.console.print(f"[muted]⌨ {out}[/]")
+    ui.info("dictation off.")
+    tts.speak("dictation band.")
 
 
 def _handle_turn(history: list[dict[str, str]]) -> bool:
@@ -28,7 +77,14 @@ def _handle_turn(history: list[dict[str, str]]) -> bool:
     if res.intent == "stop":
         tts.speak("phir milte hai.")
         return False
+    if res.intent == "dictate":
+        _dictation_mode()
+        return True
     if res.intent != "chat":
+        if res.needs_confirm and not _confirm_voice(res.intent):
+            ui.info("cancel kiya.")
+            tts.speak("theek hai, cancel.")
+            return True
         ui.console.print(f"[muted]→ {res.intent}[/]")
         out = actions.dispatch(res)
         if out:
